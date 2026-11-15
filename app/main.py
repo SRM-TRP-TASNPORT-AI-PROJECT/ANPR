@@ -237,16 +237,6 @@ def dashboard_js() -> FileResponse:
     return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript")
 
 
-@app.get("/licenses", include_in_schema=False)
-def licenses() -> FileResponse:
-    return FileResponse(STATIC_DIR / "licenses.html", media_type="text/html")
-
-
-@app.get("/LICENSE-AGPL-3.0.txt", include_in_schema=False)
-def agpl_license() -> FileResponse:
-    return FileResponse(STATIC_DIR / "LICENSE-AGPL-3.0.txt", media_type="text/plain")
-
-
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
