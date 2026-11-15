@@ -224,6 +224,19 @@ def correct_event(event_id: int, payload: Correction) -> dict:
 
 
 # -- dashboard ----------------------------------------------------------
+# Root-level asset aliases let Firebase Hosting use app/static as its
+# public directory while the same files continue to work when served by
+# FastAPI locally. The Firebase frontend calls /api/* on the same origin.
+@app.get("/app.css", include_in_schema=False)
+def dashboard_css() -> FileResponse:
+    return FileResponse(STATIC_DIR / "app.css", media_type="text/css")
+
+
+@app.get("/app.js", include_in_schema=False)
+def dashboard_js() -> FileResponse:
+    return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript")
+
+
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")

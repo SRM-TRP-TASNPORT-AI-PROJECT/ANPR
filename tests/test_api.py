@@ -105,3 +105,14 @@ def test_dashboard_served(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "SRM TRP ANPR" in r.text
+    assert '/app.css' in r.text
+    assert '/app.js' in r.text
+
+
+def test_dashboard_assets_available_for_firebase_and_local(client):
+    css = client.get("/app.css")
+    js = client.get("/app.js")
+    assert css.status_code == 200
+    assert "glass3d" in css.text
+    assert js.status_code == 200
+    assert "initializeTheme" in js.text

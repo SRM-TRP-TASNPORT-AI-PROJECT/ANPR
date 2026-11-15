@@ -65,6 +65,25 @@ The app reads environment variables directly. It does not automatically load `.e
 
 If no camera appears, check OS privacy settings, browser camera permission, USB connection, and close other applications using the camera. If the preview is black or the wrong device appears, stop the preview, select another camera, then start again. Camera hardware compatibility is not claimed until tested on your device.
 
+## UI themes
+
+The dashboard supports dark and light themes; the operator preference is saved in the browser. Panels use the supplied glass-inspired material treatment with a CSS-generated texture, so the interface does not make a third-party texture or font request. On a narrow screen, panels and forms stack and history remains horizontally scrollable.
+
+## Firebase Hosting / free-tier cloud preview
+
+This repository now includes `firebase.json` for static Hosting from `app/static`, a same-origin `/api/**` rewrite to a Cloud Run service named `anpr-api` in `asia-south1`, and a demo `Dockerfile`. The frontend keeps calling relative `/api/...` paths; FastAPI also exposes `/app.css` and `/app.js` when run locally or in the container. Static Firebase Hosting has a no-cost quota, and Cloud Run has monthly no-cost usage quotas, but quota terms can change. Firebase Hosting's Cloud Run integration requires a linked Cloud Billing account even when usage might fall within Cloud Run's no-cost quotas. Check current [Firebase pricing](https://firebase.google.com/pricing) and [Cloud Run pricing](https://cloud.google.com/run/pricing) before deployment; this is not a promise of zero charges.
+
+**This configuration is a demo scaffold, not a safe production deployment. Do not publicly deploy the backend as-is.** The container defaults to `mock` recognition and SQLite at `/tmp/anpr.db`, which is ephemeral on Cloud Run and is not a shared durable database. The prototype also has no sign-in, authorization, rate limiting, or access audit. Public use would expose plate/event endpoints. Before real online use, first add Firebase Authentication and server-side ID-token verification/authorization, move persistence to a durable shared database (for example Firestore or PostgreSQL, with a reviewed adapter and migrations), set data retention/access policies, and choose an evaluated recognition service. Cloud-captured frames leave the gate device for server-side inference when capture is pressed; get the owner's privacy approval before enabling cloud frame processing.
+
+To prepare a Firebase project after those gates are addressed:
+
+1. Create/select the owner's Firebase project and choose a deployment region supported by Firebase Hosting rewrites. `firebase.json` currently uses `asia-south1`; change it together with the Cloud Run service's region if needed.
+2. Install Firebase CLI and Google Cloud CLI, sign into the owner's accounts locally, and select the intended project. Do not share credentials in chat or commit local Firebase/Google credential files.
+3. Build and deploy the container as `anpr-api`; configure its authentication, durable database, secrets, and resource limits **before** allowing public requests. The `Dockerfile` marks `/tmp` persistence as temporary/demo only.
+4. Deploy Hosting with `firebase deploy --only hosting` only after the `/api/**` rewrite points to a correctly protected and durable backend. Test using a small non-sensitive test dataset, HTTPS webcam permission, and the mock recognizer first.
+
+Free-tier capacity is for evaluation, not a guaranteed operating budget. Plate inference, frame bandwidth, durable database usage, authentication, backups, and traffic can incur charges or exceed quotas. Avoid continuous frame uploads; the UI sends a single frame only when the operator captures.
+
 ## Recognition backends
 
 ### Mock (default and offline)
@@ -119,10 +138,10 @@ Do not change a camera's direction to represent plate movement; configure each p
 ## Privacy and security
 
 - Default inference backend is local mock; FastALPR is local after dependencies/models are installed. The app makes no cloud inference requests in these modes.
-- Camera frames are sent from the browser only to the local backend when Capture is pressed. Images are not persisted by default. With `ANPR_SAVE_IMAGES=true`, logged frames are retained locally without automatic expiry—owners must provide a retention/deletion procedure and protect the computer/storage.
+- In local mode, a camera frame is sent from the browser only to the local backend when Capture is pressed. Images are not persisted by default. With `ANPR_SAVE_IMAGES=true`, logged frames are retained locally without automatic expiry—owners must provide a retention/deletion procedure and protect the computer/storage. In a cloud deployment, the captured still frame instead leaves the gate device and is processed by the selected cloud backend; get privacy approval before enabling that flow.
 - SQLite database, image captures, and `.env` are excluded from Git. Do not commit personal data, plate images, credentials, API keys, or database files.
 - This prototype does not implement authentication, encryption at rest, access auditing, automatic retention/deletion, or production deployment hardening. Use only on a trusted local machine/network. Do not bind it to a public interface.
-- Hosted inference is not available in this build. If it is added later, transmission to the provider requires owner consent and privacy review before activation.
+- Third-party hosted inference (including Roboflow) is not implemented. A self-hosted Cloud Run backend would still receive capture frames over HTTPS. Any hosted frame processing requires owner consent and privacy review before activation.
 
 ## Tests and checks
 

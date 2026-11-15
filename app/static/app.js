@@ -16,130 +16,258 @@ async function api(path, opts = {}) {
   return res.json();
 }
 
-// ---- health -----------------------------------------------------------
-async function loadHealth() {
+function setSystemStatus(message, kind = "warn") {
   const el = $("system-status");
+  el.className = `status-pill ${kind}`;
+  el.replaceChildren(Object.assign(document.createElement("span"), { className: "status-dot" }));
+  const label = document.createElement("span");
+  label.textContent = message;
+  el.append(label);
+}
+
+// ---- theme and local clock --------------------------------------------
+function initializeTheme() {
+  const root = document.documentElement;
+  let preferred = "dark";
+  try { preferred = localStorage.getItem("anpr-theme") || "dark"; } catch { /* private browsing */ }
+  root.dataset.theme = preferred === "light" ? "light" : "dark";
+  updateThemeButton();
+}
+function updateThemeButton() {
+  const isLight = document.documentElement.dataset.theme === "light";
+  $("theme-toggle").setAttribute("aria-label", `Switch to ${isLight ? "dark" : "light"} theme`);
+  $("theme-toggle").title = `Switch to ${isLight ? "dark" : "light"} theme`;
+}
+$("theme-toggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("anpr-theme", next); } catch { /* theme still works */ }
+  updateThemeButton();
+});
+function updateClock() {
+  $("local-clock").textContent = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata", weekday: "short", day: "2-digit", month: "short",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true,
+  }).format(new Date());
+}
+
+// ---- health ------------------------------------------------------------
+async function loadHealth() {
   try {
     const h = await api("/api/health");
     const rec = h.recognition || {};
-    el.textContent = `System OK · recognition: ${rec.backend || "unknown"}${rec.available ? "" : " (unavailable)"}`;
-    el.className = "status-pill " + (rec.available ? "ok" : "warn");
+    setSystemStatus(
+      `${rec.backend || "recognition"}${rec.available ? " ready" : " unavailable"}${rec.backend === "mock" ? " · demo mode" : ""}`,
+      rec.available ? "ok" : "warn",
+    );
   } catch {
-    el.textContent = "Backend offline — is the server running?";
-    el.className = "status-pill warn";
+    setSystemStatus("Backend offline · check service", "warn");
   }
 }
 
-// ---- cameras ----------------------------------------------------------
+// ---- cameras -----------------------------------------------------------
 async function loadCameras() {
-  cameras = await api("/api/cameras");
-  const sel = $("gate-select");
-  sel.innerHTML = cameras.map(c =>
-    `<option value="${escapeHtml(c.id)}">${escapeHtml(c.id)} — ${escapeHtml(c.name)} (${escapeHtml(c.direction)})${c.enabled ? "" : " [disabled]"}</option>`
-  ).join("");
-  const tbody = $("camera-table").querySelector("tbody");
-  tbody.innerHTML = cameras.map(c => `
-    <tr>
-      <td>${escapeHtml(c.id)}</td><td>${escapeHtml(c.name)}</td>
-      <td><span class="badge ${escapeHtml(c.direction)}">${escapeHtml(c.direction)}</span></td>
-      <td>${escapeHtml(c.source)}</td><td>${c.enabled ? "Yes" : "No"}</td>
-      <td><button type="button" data-toggle="${escapeHtml(c.id)}">${c.enabled ? "Disable" : "Enable"}</button></td>
-    </tr>`).join("");
-  tbody.querySelectorAll("[data-toggle]").forEach(btn =>
-    btn.addEventListener("click", async () => {
-      const cam = cameras.find(c => c.id === btn.dataset.toggle);
-      await api(`/api/cameras/${cam.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !cam.enabled }),
-      });
-      loadCameras();
-    }));
+  try {
+    cameras = await api("/api/cameras");
+    const sel = $("gate-select");
+    const previous = sel.value;
+    sel.innerHTML = cameras.map(c =>
+      `<option value="${escapeHtml(c.id)}" ${c.enabled ? "" : "disabled"}>${escapeHtml(c.id)} — ${escapeHtml(c.name)} · ${escapeHtml(c.direction)}${c.enabled ? "" : " · DISABLED"}</option>`
+    ).join("");
+    if (cameras.some(c => c.id === previous && c.enabled)) sel.value = previous;
+    const tbody = $("camera-table").querySelector("tbody");
+    tbody.innerHTML = cameras.map(c => `
+      <tr>
+        <td><strong>${escapeHtml(c.name)}</strong><span class="row-subtle">${escapeHtml(c.id)}</span></td>
+        <td><span class="badge ${escapeHtml(c.direction)}">${escapeHtml(c.direction)}</span></td>
+        <td>${escapeHtml(c.source || "default")}</td>
+        <td><span class="status-text ${c.enabled ? "enabled" : ""}">${c.enabled ? "Enabled" : "Disabled"}</span></td>
+        <td><button class="text-button" type="button" data-toggle="${escapeHtml(c.id)}">${c.enabled ? "Disable" : "Enable"}</button></td>
+      </tr>`).join("");
+    $("camera-count").textContent = `${cameras.length} configured`;
+    tbody.querySelectorAll("[data-toggle]").forEach(btn =>
+      btn.addEventListener("click", async () => {
+        const cam = cameras.find(c => c.id === btn.dataset.toggle);
+        if (!cam) return;
+        btn.disabled = true;
+        try {
+          await api(`/api/cameras/${encodeURIComponent(cam.id)}`, {
+            method: "PATCH", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: !cam.enabled }),
+          });
+          await loadCameras();
+        } catch (err) {
+          setSystemStatus(`Camera update failed · ${err.message}`, "warn");
+          btn.disabled = false;
+        }
+      }));
+  } catch (err) {
+    setSystemStatus(`Camera list unavailable · ${err.message}`, "warn");
+    $("camera-table").querySelector("tbody").innerHTML = `<tr><td colspan="5">Could not load camera configuration.</td></tr>`;
+  }
 }
 
 $("camera-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const submit = e.submitter;
+  if (submit) submit.disabled = true;
   const f = new FormData(e.target);
-  await api("/api/cameras", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      id: f.get("id"), name: f.get("name"), direction: f.get("direction"),
-      source: f.get("source") || "default", enabled: true,
-    }),
-  });
-  e.target.reset(); loadCameras();
+  try {
+    await api("/api/cameras", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: f.get("id"), name: f.get("name"), direction: f.get("direction"),
+        source: f.get("source") || "default", enabled: true,
+      }),
+    });
+    e.target.reset();
+    await loadCameras();
+  } catch (err) {
+    setSystemStatus(`Could not add camera · ${err.message}`, "warn");
+  } finally {
+    if (submit) submit.disabled = false;
+  }
 });
 
-// ---- webcam -----------------------------------------------------------
+// ---- webcam ------------------------------------------------------------
 async function loadDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) {
+    $("camera-select").innerHTML = `<option value="">Camera access requires HTTPS or localhost</option>`;
+    return;
+  }
   const devices = await navigator.mediaDevices.enumerateDevices();
-  const sel = $("camera-select");
   const vids = devices.filter(d => d.kind === "videoinput");
+  const sel = $("camera-select");
+  const selected = sel.value;
   sel.innerHTML = vids.length
-    ? vids.map((d, i) => `<option value="${d.deviceId}">${d.label || "Camera " + (i + 1)}</option>`).join("")
-    : `<option value="">Default camera</option>`;
+    ? vids.map((d, i) => `<option value="${escapeHtml(d.deviceId)}">${escapeHtml(d.label || `Camera ${i + 1}`)}</option>`).join("")
+    : `<option value="">No webcam detected</option>`;
+  if (vids.some(d => d.deviceId === selected)) sel.value = selected;
+}
+
+function setCameraLive(live) {
+  $("camera-state").className = `connection-label${live ? " online" : ""}`;
+  $("camera-state").innerHTML = `<i></i> ${live ? "CAMERA CONNECTED" : "CAMERA OFFLINE"}`;
+  $("video-wrap").classList.toggle("is-live", live);
+  $("btn-start").disabled = live;
+  $("btn-stop").disabled = !live;
+  $("btn-capture").disabled = !live;
 }
 
 $("btn-start").addEventListener("click", async () => {
   const err = $("camera-error"); err.hidden = true;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    err.textContent = "Camera access needs a secure HTTPS page (or localhost) and a supported browser.";
+    err.hidden = false;
+    return;
+  }
   try {
     const deviceId = $("camera-select").value;
     stream = await navigator.mediaDevices.getUserMedia({
-      video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false,
+      video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
     });
     video.srcObject = stream;
     overlay.style.display = "none";
-    $("btn-start").disabled = true; $("btn-stop").disabled = false; $("btn-capture").disabled = false;
-    loadDevices(); // labels become available after permission
+    setCameraLive(true);
+    await loadDevices(); // device names may be available after permission
   } catch (e) {
-    err.textContent = `Camera error: ${e.name} — ${e.message}. Check browser permission and that the webcam is plugged in.`;
+    stream?.getTracks().forEach(t => t.stop()); stream = null;
+    err.textContent = `Camera could not start (${e.name || "error"}). Check browser and operating-system permissions, then select another device if needed.`;
     err.hidden = false;
+    setCameraLive(false);
+  }
+});
+
+$("camera-select").addEventListener("change", async () => {
+  if (!stream) return;
+  stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  video.srcObject = null;
+  overlay.style.display = "flex";
+  overlay.querySelector("strong").textContent = "Switching camera…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: $("camera-select").value }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    video.srcObject = stream;
+    overlay.style.display = "none";
+    setCameraLive(true);
+  } catch (e) {
+    overlay.querySelector("strong").textContent = "Preview is paused";
+    overlay.querySelector("span:last-child").textContent = "Select a camera and start the preview";
+    $("camera-error").textContent = `Could not switch camera (${e.name || "error"}).`;
+    $("camera-error").hidden = false;
+    setCameraLive(false);
   }
 });
 
 $("btn-stop").addEventListener("click", () => {
   stream?.getTracks().forEach(t => t.stop()); stream = null;
-  video.srcObject = null; overlay.style.display = "grid"; overlay.textContent = "Camera stopped";
-  $("btn-start").disabled = false; $("btn-stop").disabled = true; $("btn-capture").disabled = true;
+  video.srcObject = null;
+  overlay.style.display = "flex";
+  overlay.querySelector("strong").textContent = "Preview is paused";
+  overlay.querySelector("span:last-child").textContent = "Connect a webcam to start a live preview";
+  setCameraLive(false);
 });
 
 $("btn-capture").addEventListener("click", async () => {
   const cameraId = $("gate-select").value;
-  const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth || 640; canvas.height = video.videoHeight || 480;
-  canvas.getContext("2d").drawImage(video, 0, 0);
-  const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
-  const form = new FormData();
-  form.append("camera_id", cameraId); form.append("image", blob, "frame.jpg");
+  if (!cameraId || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    $("camera-error").textContent = "The selected camera is not ready yet. Wait for the preview, then capture again.";
+    $("camera-error").hidden = false;
+    return;
+  }
+  const button = $("btn-capture"), original = button.innerHTML;
+  button.disabled = true; button.innerHTML = "<span class=\"spinner\" aria-hidden=\"true\"></span>Reading frame…";
+  $("camera-error").hidden = true;
   try {
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 640; canvas.height = video.videoHeight || 480;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.88));
+    if (!blob) throw new Error("Could not create a JPEG frame from the camera.");
+    const form = new FormData();
+    form.append("camera_id", cameraId); form.append("image", blob, "capture.jpg");
     const result = await api("/api/recognize", { method: "POST", body: form });
     showLatest(result);
-    loadEvents();
+    await loadEvents();
   } catch (e) {
-    $("camera-error").textContent = `Recognition failed: ${e.message}`;
+    $("camera-error").textContent = `Recognition request failed: ${e.message}. The event was not reported as logged.`;
     $("camera-error").hidden = false;
+    setSystemStatus("Recognition request failed", "warn");
+  } finally {
+    button.innerHTML = original;
+    button.disabled = !stream;
   }
 });
 
 function showLatest(r) {
   $("latest-empty").hidden = true; $("latest-card").hidden = false;
   const ev = r.event || {};
-  $("latest-plate").textContent = r.plate || ev.plate || "—";
+  $("latest-plate").textContent = r.plate || ev.plate || r.plate_raw || "—";
   const dir = $("latest-dir");
   dir.textContent = r.direction || ev.direction || "—";
-  dir.className = "badge " + (r.direction || ev.direction || "");
-  $("latest-conf").textContent = r.confidence != null ? (r.confidence * 100).toFixed(1) + "%" : "—";
+  dir.className = `badge ${r.direction || ev.direction || ""}`;
+  $("latest-conf").textContent = r.confidence != null ? `${(r.confidence * 100).toFixed(1)}%` : ev.confidence != null ? `${(ev.confidence * 100).toFixed(1)}%` : "—";
   $("latest-cam").textContent = r.camera_id || ev.camera_id || "—";
-  $("latest-time").textContent = ev.detected_local || "—";
-  $("latest-state").textContent =
-    r.reason === "logged" ? "Entry logged ✓" :
-    r.reason === "needs_review" ? "Needs review — correct it below" :
-    r.reason === "duplicate_suppressed" ? "Duplicate suppressed (already logged)" :
-    r.reason === "no_plate_detected" ? "No plate detected" :
-    "Invalid read — not logged";
+  $("latest-time").textContent = ev.detected_local || "Just now";
+  const status = $("latest-state");
+  const messages = {
+    logged: ["Entry logged successfully", "state-success"],
+    needs_review: ["Read saved · needs manual review", "state-review"],
+    duplicate_suppressed: ["Duplicate suppressed · already recorded", ""],
+    no_plate_detected: ["No plate detected · nothing logged", "state-error"],
+    invalid_plate_text: ["Unclear plate text · nothing logged", "state-error"],
+  };
+  const [message, cls] = messages[r.reason] || [r.logged ? "Event logged" : "No event logged", r.logged ? "state-success" : "state-error"];
+  status.textContent = message;
+  status.className = `event-state ${cls}`;
 }
 
-// ---- events -----------------------------------------------------------
-async function loadEvents() {
+// ---- event filters and history ----------------------------------------
+function queryFromFilters() {
   const f = new FormData($("filter-form"));
   const q = new URLSearchParams();
   for (const [k, v] of f.entries()) {
@@ -148,46 +276,86 @@ async function loadEvents() {
     else if (k === "to_time") q.set("to_iso", new Date(v).toISOString());
     else q.set(k, v);
   }
-  const events = await api(`/api/events?${q}`);
-  $("events-empty").hidden = events.length > 0;
-  $("events-table").hidden = events.length === 0;
-  $("events-table").querySelector("tbody").innerHTML = events.map(e => `
-    <tr>
-      <td><strong>${escapeHtml(e.plate)}</strong>${e.corrected ? " (corrected)" : ""}</td>
-      <td><span class="badge ${escapeHtml(e.direction)}">${escapeHtml(e.direction)}</span></td>
-      <td>${escapeHtml(e.camera_id)} — ${escapeHtml(e.camera_name)}</td>
-      <td>${escapeHtml(e.detected_local)}</td>
-      <td>${(e.confidence * 100).toFixed(1)}%</td>
-      <td>${e.status === "needs_review" ? '<span class="badge review">needs review</span>' : "confirmed"}</td>
-      <td><button type="button" data-correct="${e.id}">Correct</button></td>
-    </tr>`).join("");
-  $("events-table").querySelectorAll("[data-correct]").forEach(btn =>
-    btn.addEventListener("click", () => {
-      correctingId = btn.dataset.correct;
-      $("correct-id").textContent = "#" + correctingId;
-      $("correct-error").hidden = true;
-      $("correct-dialog").showModal();
-      $("correct-plate").focus();
-    }));
-  $("csv-link").href = `/api/events/export.csv?${q}`;
+  return q;
 }
 
+async function loadEvents() {
+  const q = queryFromFilters();
+  const table = $("events-table"), empty = $("events-empty"), message = $("events-message");
+  try {
+    const events = await api(`/api/events?${q}`);
+    message.hidden = true;
+    empty.hidden = events.length > 0;
+    table.hidden = events.length === 0;
+    table.querySelector("tbody").innerHTML = events.map(e => `
+      <tr>
+        <td><strong>${escapeHtml(e.plate)}</strong>${e.corrected ? '<span class="row-subtle">MANUALLY CORRECTED</span>' : ''}${e.status === "needs_review" ? '<span class="row-subtle">OCR: ' + escapeHtml(e.plate_raw) + '</span>' : ''}</td>
+        <td><span class="badge ${escapeHtml(e.direction)}">${escapeHtml(e.direction)}</span></td>
+        <td>${escapeHtml(e.camera_name)}<span class="row-subtle">${escapeHtml(e.camera_id)}</span></td>
+        <td>${escapeHtml(e.detected_local)}</td>
+        <td>${e.confidence != null ? `${(e.confidence * 100).toFixed(1)}%` : "—"}</td>
+        <td><span class="badge ${e.status === "needs_review" ? "review" : "confirmed"}">${e.status === "needs_review" ? "Review" : "Confirmed"}</span></td>
+        <td><button class="text-button" type="button" data-correct="${Number(e.id)}">${e.status === "needs_review" ? "Review / correct" : "Correct"}</button></td>
+      </tr>`).join("");
+    table.querySelectorAll("[data-correct]").forEach(btn =>
+      btn.addEventListener("click", () => {
+        const event = events.find(item => String(item.id) === btn.dataset.correct);
+        correctingId = btn.dataset.correct;
+        $("correct-id").textContent = `#${correctingId}`;
+        $("correct-plate").value = event?.plate || "";
+        $("correct-error").hidden = true;
+        $("correct-dialog").showModal();
+        $("correct-plate").focus();
+      }));
+    $("csv-link").href = `/api/events/export.csv?${q}`;
+    $("stat-total").textContent = events.length;
+    $("stat-in").textContent = events.filter(e => e.direction === "IN").length;
+    $("stat-out").textContent = events.filter(e => e.direction === "OUT").length;
+    $("events-count").textContent = `${events.length} event${events.length === 1 ? "" : "s"} shown · maximum 200`;
+  } catch (e) {
+    table.hidden = true; empty.hidden = true; message.hidden = false;
+    message.textContent = `History could not be loaded: ${e.message}`;
+    $("events-count").textContent = "History unavailable";
+    $("stat-total").textContent = "—"; $("stat-in").textContent = "—"; $("stat-out").textContent = "—";
+  }
+}
 $("filter-form").addEventListener("submit", (e) => { e.preventDefault(); loadEvents(); });
+$("refresh-events").addEventListener("click", loadEvents);
 
 $("correct-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const save = e.submitter;
+  if (save) save.disabled = true;
   try {
-    await api(`/api/events/${correctingId}/correct`, {
+    await api(`/api/events/${encodeURIComponent(correctingId)}/correct`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plate: $("correct-plate").value }),
     });
-    $("correct-dialog").close(); loadEvents();
+    $("correct-dialog").close();
+    await loadEvents();
   } catch (err) {
-    $("correct-error").textContent = err.message; $("correct-error").hidden = false;
+    $("correct-error").textContent = err.message;
+    $("correct-error").hidden = false;
+  } finally {
+    if (save) save.disabled = false;
   }
 });
 $("correct-cancel").addEventListener("click", () => $("correct-dialog").close());
+$("correct-dialog").addEventListener("click", (e) => {
+  if (e.target === $("correct-dialog")) $("correct-dialog").close();
+});
+$("correct-plate").addEventListener("input", (e) => {
+  const start = e.target.selectionStart;
+  const upper = e.target.value.toUpperCase();
+  if (e.target.value !== upper) {
+    e.target.value = upper;
+    e.target.setSelectionRange(start, start);
+  }
+});
 
-// ---- init -------------------------------------------------------------
+// ---- init --------------------------------------------------------------
+initializeTheme();
+updateClock();
+setInterval(updateClock, 1000);
 loadHealth(); loadCameras(); loadEvents();
 if (navigator.mediaDevices?.enumerateDevices) loadDevices();
