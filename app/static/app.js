@@ -7,6 +7,7 @@ const video = $("preview"), overlay = $("video-overlay");
 let stream = null, cameras = [], correctingId = null;
 let liveScanTimer = null, scanBusy = false;
 let selectedTestImage = null, testImageObjectUrl = null;
+let selectedVideoFile = null, processedVideoUrl = null;
 
 async function api(path, opts = {}) {
   const res = await fetch(path, opts);
@@ -350,6 +351,90 @@ $("btn-read-image").addEventListener("click", async () => {
     scanBusy = false;
     button.textContent = "Read photo";
     button.disabled = !selectedTestImage;
+  }
+});
+
+$("test-video-input").addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const suffix = file.name.toLowerCase().slice(file.name.lastIndexOf("."));
+  const allowed = [".mp4", ".mov", ".avi", ".mkv", ".webm"];
+  if ((!file.type.startsWith("video/") && !allowed.includes(suffix)) || file.size > 200 * 1024 * 1024) {
+    $("camera-error").textContent = file.size > 200 * 1024 * 1024
+      ? "Please choose a video smaller than 200 MB."
+      : "Choose an MP4, MOV, AVI, MKV, or WebM video.";
+    $("camera-error").hidden = false;
+    event.target.value = "";
+    return;
+  }
+  selectedVideoFile = file;
+  $("test-video-name").textContent = file.name;
+  $("btn-process-video").disabled = false;
+  $("camera-error").hidden = true;
+  $("video-output-wrap").hidden = true;
+  $("processed-video").pause();
+  $("processed-video").removeAttribute("src");
+  $("processed-video").load();
+  if (processedVideoUrl) URL.revokeObjectURL(processedVideoUrl);
+  processedVideoUrl = null;
+});
+
+$("btn-process-video").addEventListener("click", async () => {
+  if (!selectedVideoFile) return;
+  if (liveScanTimer) stopLiveScan();
+  if (scanBusy) {
+    $("camera-error").textContent = "A recognition request is still running. Wait for it to finish, then try the video again.";
+    $("camera-error").hidden = false;
+    return;
+  }
+  const cameraId = $("gate-select").value;
+  if (!cameraId) {
+    $("camera-error").textContent = "Choose a gate camera before processing the video.";
+    $("camera-error").hidden = false;
+    return;
+  }
+  scanBusy = true;
+  const button = $("btn-process-video");
+  button.disabled = true;
+  button.innerHTML = "<span class=\"spinner\" aria-hidden=\"true\"></span>Processing video…";
+  $("camera-error").hidden = true;
+  try {
+    const form = new FormData();
+    form.append("camera_id", cameraId);
+    form.append("video", selectedVideoFile, selectedVideoFile.name);
+    const response = await fetch("/api/process-video", { method: "POST", body: form });
+    if (!response.ok) {
+      let message = response.statusText;
+      try { message = (await response.json()).detail || message; } catch { /* keep status text */ }
+      throw new Error(message);
+    }
+    const output = await response.blob();
+    if (!output.size) throw new Error("The server returned an empty output video.");
+    if (processedVideoUrl) URL.revokeObjectURL(processedVideoUrl);
+    processedVideoUrl = URL.createObjectURL(output);
+    $("processed-video").src = processedVideoUrl;
+    $("download-video-output").href = processedVideoUrl;
+    $("video-output-wrap").hidden = false;
+    $("processed-video").load();
+    const frames = response.headers.get("X-ANPR-Frames");
+    const backend = response.headers.get("X-ANPR-Backend");
+    await loadEvents();
+    $("test-video-name").textContent = frames ? `Output ready · ${frames} frames` : "Output video ready";
+    if (backend === "mock") {
+      $("camera-error").textContent = "DEMO ONLY: this output is watermarked; mock recognition is not real plate detection and may show a sample plate.";
+      $("camera-error").hidden = false;
+      setSystemStatus("Demo video ready · mock recognition", "warn");
+    } else {
+      setSystemStatus("Video processing complete", "ok");
+    }
+  } catch (e) {
+    $("camera-error").textContent = `Video processing failed: ${e.message}`;
+    $("camera-error").hidden = false;
+    setSystemStatus("Video processing failed", "warn");
+  } finally {
+    scanBusy = false;
+    button.textContent = "Process video";
+    button.disabled = !selectedVideoFile;
   }
 });
 

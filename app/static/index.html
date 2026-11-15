@@ -79,7 +79,18 @@
           <div><strong id="test-image-filename"></strong><span>Selected on this device · upload only when you press Read photo</span></div>
           <button id="btn-clear-image" class="button button-quiet" type="button">Clear</button>
         </div>
-        <p class="camera-help"><span class="help-icon" aria-hidden="true">i</span> You can capture from the webcam or select a saved photo on this device. Live scan submits frames every 1.5 seconds; images are not retained by default.</p>
+        <div class="video-test-controls" aria-label="Process a video file">
+          <label class="button button-secondary" for="test-video-input">Choose video</label>
+          <input id="test-video-input" type="file" accept="video/*,.mp4,.mov,.avi,.mkv,.webm" hidden />
+          <span id="test-video-name" class="image-test-name" role="status" aria-live="polite">No video selected</span>
+          <button id="btn-process-video" class="button button-primary" type="button" disabled>Process video</button>
+        </div>
+        <p class="video-test-note">Runs plate recognition on the clip and returns an annotated MP4. Processing time depends on video length and hardware. Limit: 200 MB and 8,000 frames.</p>
+        <div id="video-output-wrap" class="video-output-wrap" hidden>
+          <video id="processed-video" controls playsinline aria-label="ANPR output video"></video>
+          <a id="download-video-output" class="button button-secondary" download="anpr-annotated.mp4">Download annotated video</a>
+        </div>
+        <p class="camera-help"><span class="help-icon" aria-hidden="true">i</span> Capture from the webcam, or select a saved photo or video on this device. Live scan submits frames every 1.5 seconds; frames are not retained by default.</p>
         <p class="error-banner" id="camera-error" role="alert" hidden></p>
       </section>
 

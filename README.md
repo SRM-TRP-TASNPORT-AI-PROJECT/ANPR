@@ -7,6 +7,7 @@ A browser dashboard and FastAPI backend for gate-camera testing. The recognition
 ## Features
 
 - Browser webcam preview with manual **Capture & read plate** and opt-in **Start live scan**. Live scan submits a still JPEG about every 1.5 seconds until stopped; frames are not retained by default.
+- Upload a local video in the dashboard to process each frame and preview/download an annotated MP4. Limits: 200 MB and 8,000 frames per upload; video frames are processed synchronously, so long clips may take time.
 - YOLOv8 plate detection, grayscale/inverse-threshold crop preprocessing, and EasyOCR text extraction.
 - SQLite event history, camera-specific IN/OUT direction, review/correction, filters, CSV export, and cooldown duplicate suppression.
 - Dark/light glass-inspired dashboard. Firebase/Cloud Run files are scaffolding only; deployment requires the security, persistence, privacy and AGPL source-availability work described below.
@@ -57,6 +58,8 @@ To check the UI/API without real weights, set `ANPR_RECOGNITION_BACKEND=mock` be
 3. Start preview, then use **Capture & read plate** for one frame or **Start live scan** for repeated still frames. Stop scanning when finished.
 4. Check the latest result and event history. Invalid reads do not create events; low-confidence valid reads require review; duplicate plate/camera reads inside the cooldown are suppressed.
 
+For video testing, use the dashboard's **Choose video** and **Process video** controls. Select the gate camera, then preview the generated annotated MP4 or download it. The API accepts `POST /api/process-video` with multipart fields `camera_id` and `video`. Upload a clip no larger than 200 MB / 8,000 frames; unsupported or unreadable videos return an explanatory error. The app processes each frame through the configured recognition backend; it does not add vehicle tracking. With `mock`, the output is watermarked as demo-only and uses a fixed sample plate, not real recognition. A working YOLOv8 backend still requires separately acquired custom plate weights.
+
 For a direct image API test:
 
 ```bash
@@ -84,7 +87,7 @@ The phone and PC must be on the same non-guest Wi-Fi network. If Windows Firewal
 
 ## Pipeline scope
 
-The reference script processes a video file: it detects vehicles with COCO YOLOv8, tracks vehicle IDs with SORT, detects plates, assigns plates to vehicles, and writes CSV results. This dashboard instead receives independent browser still frames and persists plate events through its camera-aware service. It uses the YOLOv8 plate detector and EasyOCR parts of the reference approach; it does not vendor SORT or perform persistent vehicle-ID association. Existing event cooldown suppression is not a vehicle tracker. Continuous video-file processing and SORT tracking would need a separate stateful stream/job API to be added safely.
+The upstream reference script detects vehicles with COCO YOLOv8, tracks vehicle IDs with SORT, detects plates, assigns plates to vehicles, and writes CSV results. This dashboard's video upload instead processes each frame independently through the existing camera-aware event service and returns an annotated MP4. It does not vendor SORT or perform persistent vehicle-ID association; event cooldown suppression is not a vehicle tracker. The uploaded video is temporary processing input/output and is removed after the response is sent.
 
 The reference repository itself does not contain the custom plate-detector checkpoint or the SORT module (its README directs users to obtain the weights separately and download SORT separately). This app intentionally does not silently download third-party model files or copy the upstream script's seven-character plate-format assumption; it preserves the existing broader plate validation and manual review flow.
 
@@ -129,6 +132,7 @@ For any covered version you distribute, provide its license and Corresponding So
 - `GET /api/health`
 - `GET/POST /api/cameras`, `PATCH /api/cameras/{camera_id}`
 - `POST /api/recognize` multipart fields `camera_id` and `image`
+- `POST /api/process-video` multipart fields `camera_id` and `video`; returns an annotated MP4
 - `GET /api/events`, `GET /api/events/export.csv`
 - `PATCH /api/events/{event_id}/correct`
 - `GET /licenses`, `GET /LICENSE-AGPL-3.0.txt`

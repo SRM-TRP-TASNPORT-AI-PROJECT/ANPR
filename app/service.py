@@ -81,6 +81,8 @@ class EventService:
                 "reason": "invalid_plate_text",
                 "plate_raw": read.text,
                 "confidence": read.confidence,
+                "detection_confidence": read.detection_confidence,
+                "box": read.box,
                 "camera_id": camera_id,
                 "direction": camera["direction"],
             }
@@ -134,6 +136,9 @@ class EventService:
                 "reason": "duplicate_suppressed",
                 "event": duplicate,
                 "plate": normalized,
+                "confidence": read.confidence,
+                "detection_confidence": read.detection_confidence,
+                "box": read.box,
                 "camera_id": camera_id,
                 "direction": camera["direction"],
             }
@@ -147,6 +152,8 @@ class EventService:
             "event": event,
             "plate": normalized,
             "confidence": read.confidence,
+            "detection_confidence": read.detection_confidence,
+            "box": read.box,
             "camera_id": camera_id,
             "direction": camera["direction"],
         }

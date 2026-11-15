@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import csv
 import io
+import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -23,6 +25,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from . import __version__
 from .config import load_settings
@@ -31,6 +34,9 @@ from .recognition import build_adapter
 from .service import CameraDisabledError, CameraNotFoundError, EventService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+MAX_VIDEO_UPLOAD_BYTES = 200 * 1024 * 1024
+MAX_VIDEO_FRAMES = 8000
+ALLOWED_VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 
 settings = load_settings()
 db = Database(settings.db_path)
@@ -146,6 +152,132 @@ async def recognize(
     if result.get("event"):
         result["event"] = _present_event(result["event"])
     return result
+
+
+@app.post("/api/process-video")
+def process_video(
+    camera_id: str = Form(...), video: UploadFile = File(...)  # noqa: B008
+) -> FileResponse:
+    """Run ANPR on an uploaded video and return an annotated MP4 for preview/download."""
+    camera = db.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="camera not found")
+    if not camera["enabled"]:
+        raise HTTPException(status_code=409, detail="camera is disabled")
+    if not adapter.health().get("available"):
+        raise HTTPException(
+            status_code=503,
+            detail="Recognition backend is unavailable; check /api/health and install the detector weights.",
+        )
+
+    suffix = Path(video.filename or "").suffix.lower()
+    if suffix not in ALLOWED_VIDEO_SUFFIXES:
+        raise HTTPException(status_code=415, detail="upload an MP4, MOV, AVI, MKV, or WebM video")
+
+    work_dir = Path(tempfile.mkdtemp(prefix="srm-anpr-video-"))
+    source_path = work_dir / f"input{suffix}"
+    output_path = work_dir / "anpr-output.mp4"
+    capture = None
+    writer = None
+    completed = False
+    try:
+        total_bytes = 0
+        with source_path.open("wb") as output_file:
+            while chunk := video.file.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_VIDEO_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="video must be 200 MB or smaller")
+                output_file.write(chunk)
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="uploaded video is empty")
+
+        capture = cv2.VideoCapture(str(source_path))
+        if not capture.isOpened():
+            raise HTTPException(status_code=400, detail="could not open this video; try an MP4 encoded with H.264 or MPEG-4")
+        fps = float(capture.get(cv2.CAP_PROP_FPS) or 0)
+        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        if not (1 <= fps <= 120) or width <= 0 or height <= 0:
+            raise HTTPException(status_code=400, detail="video has invalid frame rate or dimensions")
+
+        writer = cv2.VideoWriter(
+            str(output_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height)  # type: ignore[attr-defined]
+        )
+        if not writer.isOpened():
+            raise HTTPException(status_code=500, detail="could not create the annotated output video")
+
+        frame_count = 0
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+            frame_count += 1
+            if frame_count > MAX_VIDEO_FRAMES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"video exceeds the {MAX_VIDEO_FRAMES}-frame test limit; trim the clip and retry",
+                )
+            try:
+                result = service.process_frame(camera_id, frame)
+            except CameraNotFoundError:
+                raise HTTPException(status_code=404, detail="camera not found")
+            except CameraDisabledError:
+                raise HTTPException(status_code=409, detail="camera is disabled")
+            except RuntimeError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+            box = result.get("box")
+            if result.get("detected") and box and len(box) == 4:
+                x1, y1, x2, y2 = [int(value) for value in box]
+                x1, x2 = max(0, x1), min(width - 1, x2)
+                y1, y2 = max(0, y1), min(height - 1, y2)
+                if x2 > x1 and y2 > y1:
+                    color = (55, 210, 120) if result.get("logged") else (0, 185, 255)
+                    cv2.rectangle(frame, (x1, y1), (x2, y2), color, max(2, width // 600))
+                    label = str(result.get("plate") or result.get("plate_raw") or "plate unclear")
+                    confidence = result.get("confidence")
+                    if confidence is not None:
+                        label += f"  {float(confidence):.0%}"
+                    text_y = max(22, y1 - 8)
+                    cv2.putText(
+                        frame, label, (x1, text_y), cv2.FONT_HERSHEY_SIMPLEX,
+                        max(0.55, width / 1800), color, max(2, width // 800), cv2.LINE_AA,
+                    )
+            if getattr(adapter, "name", "") == "mock":
+                banner = "DEMO MODE - MOCK RECOGNITION - NOT REAL PLATE READS"
+                cv2.rectangle(frame, (0, 0), (width, 36), (20, 20, 170), -1)
+                cv2.putText(
+                    frame, banner, (10, 25), cv2.FONT_HERSHEY_SIMPLEX,
+                    max(0.45, width / 2200), (255, 255, 255), 2, cv2.LINE_AA,
+                )
+            writer.write(frame)
+
+        if frame_count == 0:
+            raise HTTPException(status_code=400, detail="video contains no readable frames")
+        completed = True
+    except HTTPException:
+        raise
+    except Exception as exc:  # Clean temporary artifacts and return an API error.
+        raise HTTPException(status_code=500, detail=f"video processing failed: {exc}") from exc
+    finally:
+        if capture is not None:
+            capture.release()
+        if writer is not None:
+            writer.release()
+        video.file.close()
+        if not completed:
+            shutil.rmtree(work_dir, ignore_errors=True)
+
+    return FileResponse(
+        output_path,
+        media_type="video/mp4",
+        filename="anpr-annotated.mp4",
+        headers={
+            "X-ANPR-Frames": str(frame_count),
+            "X-ANPR-Backend": str(getattr(adapter, "name", "unknown")),
+        },
+        background=BackgroundTask(shutil.rmtree, str(work_dir), ignore_errors=True),
+    )
 
 
 # -- events -------------------------------------------------------------
