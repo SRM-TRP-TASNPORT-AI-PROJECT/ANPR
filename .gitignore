@@ -9,6 +9,11 @@ dist/
 venv/
 .env
 
+# Firebase CLI
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+
 # Runtime database and private capture data
 data/*.db
 data/*.db-*

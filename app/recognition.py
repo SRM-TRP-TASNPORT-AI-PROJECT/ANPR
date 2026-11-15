@@ -95,7 +95,7 @@ class FastALPRAdapter:
     def _ensure(self):
         if self._alpr is None and self._error is None:
             try:
-                from fast_alpr import ALPR  # type: ignore[import-untyped]
+                from fast_alpr import ALPR  # type: ignore[import-not-found,import-untyped]
 
                 self._alpr = ALPR(
                     detector_model=self._detector, ocr_model=self._ocr
