@@ -6,6 +6,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>\"']/g, (ch) => (
 const video = $("preview"), overlay = $("video-overlay");
 let stream = null, cameras = [], correctingId = null;
 let liveScanTimer = null, scanBusy = false;
+let selectedTestImage = null, testImageObjectUrl = null;
 
 async function api(path, opts = {}) {
   const res = await fetch(path, opts);
@@ -278,6 +279,78 @@ $("btn-live-scan").addEventListener("click", () => {
   button.setAttribute("aria-pressed", "true");
   captureFrame({ quiet: true });
   liveScanTimer = window.setInterval(() => captureFrame({ quiet: true }), 1500);
+});
+
+$("test-image-input").addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if ((file.type && !file.type.startsWith("image/")) || file.size > 15 * 1024 * 1024) {
+    $("camera-error").textContent = file.size > 15 * 1024 * 1024
+      ? "Please choose an image smaller than 15 MB."
+      : "Please choose a valid image file.";
+    $("camera-error").hidden = false;
+    event.target.value = "";
+    return;
+  }
+  if (testImageObjectUrl) URL.revokeObjectURL(testImageObjectUrl);
+  selectedTestImage = file;
+  testImageObjectUrl = URL.createObjectURL(file);
+  $("test-image-thumb").src = testImageObjectUrl;
+  $("test-image-filename").textContent = file.name || "Selected image";
+  $("test-image-name").textContent = "Photo ready to test";
+  $("test-image-preview").hidden = false;
+  $("btn-read-image").disabled = false;
+  $("camera-error").hidden = true;
+});
+
+function clearTestImage() {
+  if (testImageObjectUrl) URL.revokeObjectURL(testImageObjectUrl);
+  testImageObjectUrl = null;
+  selectedTestImage = null;
+  $("test-image-input").value = "";
+  $("test-image-thumb").removeAttribute("src");
+  $("test-image-preview").hidden = true;
+  $("test-image-name").textContent = "No photo selected";
+  $("btn-read-image").disabled = true;
+}
+
+$("btn-clear-image").addEventListener("click", clearTestImage);
+
+$("btn-read-image").addEventListener("click", async () => {
+  if (!selectedTestImage) return;
+  if (liveScanTimer) stopLiveScan();
+  if (scanBusy) {
+    $("camera-error").textContent = "A recognition request is still running. Wait for it to finish, then try the photo again.";
+    $("camera-error").hidden = false;
+    return;
+  }
+  const cameraId = $("gate-select").value;
+  if (!cameraId) {
+    $("camera-error").textContent = "Choose a gate camera before reading the photo.";
+    $("camera-error").hidden = false;
+    return;
+  }
+  scanBusy = true;
+  const button = $("btn-read-image");
+  button.disabled = true;
+  button.innerHTML = "<span class=\"spinner\" aria-hidden=\"true\"></span>Reading photo…";
+  $("camera-error").hidden = true;
+  try {
+    const form = new FormData();
+    form.append("camera_id", cameraId);
+    form.append("image", selectedTestImage, selectedTestImage.name || "phone-test-image.jpg");
+    const result = await api("/api/recognize", { method: "POST", body: form });
+    showLatest(result);
+    await loadEvents();
+  } catch (e) {
+    $("camera-error").textContent = `Photo recognition failed: ${e.message}. The event was not reported as logged.`;
+    $("camera-error").hidden = false;
+    setSystemStatus("Photo recognition failed", "warn");
+  } finally {
+    scanBusy = false;
+    button.textContent = "Read photo";
+    button.disabled = !selectedTestImage;
+  }
 });
 
 function showLatest(r) {

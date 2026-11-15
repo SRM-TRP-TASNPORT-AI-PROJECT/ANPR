@@ -67,6 +67,21 @@ curl -F 'camera_id=CAM-01' \
 
 Use images you are authorized to process. Health reporting that a model loaded does not establish recognition quality. Evaluate with varied, consented Tamil Nadu plate images under the intended camera angle, distance, blur, glare and lighting. Do not rely on this prototype alone for access decisions.
 
+## Test with an image on your phone
+
+The dashboard can accept a saved photo without using a webcam. To open the dashboard on a phone on the same private Wi-Fi as your Windows PC:
+
+1. Start the app so it listens on the local network:
+
+   ```bash
+   python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+
+2. In Windows, run `ipconfig` and note the PC's **Wi-Fi IPv4 Address** (for example `192.168.1.25`). On your phone, open `http://192.168.1.25:8000` using your actual address.
+3. Choose the configured gate camera, tap **Choose plate photo**, select an image from the phone's gallery, then tap **Read photo**. The result appears in the dashboard. Use the YOLOv8 backend and a valid plate-detector checkpoint for a real read; mock mode returns its fixed sample.
+
+The phone and PC must be on the same non-guest Wi-Fi network. If Windows Firewall asks, allow Python/Uvicorn on **Private networks** only. This HTTP LAN method supports photo selection/upload; browsers may block webcam access on a non-secure LAN origin. For a webcam test, open the dashboard on the PC at `http://127.0.0.1:8000` and hold the photo displayed on your phone in front of the PC's webcam. Do not port-forward this app or use it on an untrusted/public network; it has no authentication. Stop the server when testing is done.
+
 ## Pipeline scope
 
 The reference script processes a video file: it detects vehicles with COCO YOLOv8, tracks vehicle IDs with SORT, detects plates, assigns plates to vehicles, and writes CSV results. This dashboard instead receives independent browser still frames and persists plate events through its camera-aware service. It uses the YOLOv8 plate detector and EasyOCR parts of the reference approach; it does not vendor SORT or perform persistent vehicle-ID association. Existing event cooldown suppression is not a vehicle tracker. Continuous video-file processing and SORT tracking would need a separate stateful stream/job API to be added safely.
