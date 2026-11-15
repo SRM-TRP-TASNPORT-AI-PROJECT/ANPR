@@ -116,7 +116,8 @@ def test_license_notices_are_served(client):
     license_text = client.get("/LICENSE-AGPL-3.0.txt")
     assert notices.status_code == 200
     assert "AGPL-3.0" in notices.text
-    assert "MorseTechLab" in notices.text
+    assert "ComputerVisionEng" in notices.text
+    assert "EasyOCR" in notices.text
     assert license_text.status_code == 200
     assert "GNU AFFERO GENERAL PUBLIC LICENSE" in license_text.text
 

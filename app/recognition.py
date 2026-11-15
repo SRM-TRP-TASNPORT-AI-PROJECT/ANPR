@@ -2,8 +2,8 @@
 
 Backends
 --------
-- ``yolov11_rapidocr`` (default): local YOLOv11 plate detector with
-  RapidOCR, adapted from the selected Rogit-28/ANPR approach.
+- ``yolov8_easyocr`` (default): local YOLOv8 plate detector with EasyOCR,
+  adapted from the selected ComputerVisionEng pipeline.
 - ``mock``: deterministic fake reads for UI/demo/testing only.
 - ``fastalpr``: optional local FastALPR detector/OCR backend.
 - ``roboflow``: hosted Roboflow inference (opt-in). Frames are sent to
@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+import cv2
 import numpy as np
 
 from .config import Settings
@@ -79,49 +80,51 @@ class MockAdapter:
         return {"backend": self.name, "available": True, "note": "mock — not real recognition"}
 
 
-class YOLOv11RapidOCRAdapter:
-    """Local YOLOv11 plate detection followed by RapidOCR on each plate crop.
+class YOLOv8EasyOCRAdapter:
+    """Local YOLOv8 plate detector followed by EasyOCR on plate crops.
 
-    Imports are lazy so the dashboard and mock/test configuration stay light.
-    Model weights are never downloaded implicitly; use scripts/download_plate_model.py.
+    The upstream ComputerVisionEng repository does not contain its custom
+    plate-detector checkpoint. Supply that separately; it is never fetched
+    implicitly by this adapter.
     """
 
-    name = "yolov11_rapidocr"
+    name = "yolov8_easyocr"
 
     def __init__(self, settings: Settings):
-        self._weights = settings.yolo_weights
+        self._weights = settings.yolov8_plate_weights
         self._device = settings.yolo_device
         self._confidence = settings.yolo_confidence
         self._iou = settings.yolo_iou
         self._image_size = settings.yolo_input_size
         self._model = None
-        self._ocr = None
+        self._reader = None
         self._error: str | None = None
 
     def _ensure(self) -> bool:
-        if self._error or (self._model is not None and self._ocr is not None):
+        if self._error or (self._model is not None and self._reader is not None):
             return self._error is None
         try:
             if not self._weights.is_file():
                 raise FileNotFoundError(
-                    f"YOLOv11 weights not found at {self._weights}. "
-                    "Run: python scripts/download_plate_model.py --variant s"
+                    f"YOLOv8 plate weights not found at {self._weights}. "
+                    "The upstream repo does not include the checkpoint; obtain "
+                    "it from the model author and set ANPR_YOLOV8_PLATE_WEIGHTS."
                 )
-            from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-not-found]
+            import easyocr  # type: ignore[import-not-found]
             from ultralytics import YOLO  # type: ignore[import-not-found]
 
             self._model = YOLO(str(self._weights))
-            self._ocr = RapidOCR()
-        except Exception as exc:  # noqa: BLE001 - reported by health and API
-            self._model = self._ocr = None
+            self._reader = easyocr.Reader(["en"], gpu=self._device.lower() != "cpu")
+        except Exception as exc:  # noqa: BLE001 - returned via health and API
+            self._model = self._reader = None
             self._error = f"{type(exc).__name__}: {exc}"
         return self._error is None
 
     def recognize(self, frame: np.ndarray) -> RecognitionResult:
         if not self._ensure():
-            raise RuntimeError(f"YOLOv11 + RapidOCR unavailable: {self._error}")
-        model, ocr = self._model, self._ocr
-        if model is None or ocr is None:
+            raise RuntimeError(f"YOLOv8 + EasyOCR unavailable: {self._error}")
+        model, reader = self._model, self._reader
+        if model is None or reader is None:
             raise RuntimeError("Recognition model initialization failed")
         try:
             predictions = model.predict(
@@ -140,38 +143,40 @@ class YOLOv11RapidOCRAdapter:
                 for box_obj in boxes:
                     coords = box_obj.xyxy[0].tolist()
                     x1, y1, x2, y2 = [round(float(v)) for v in coords]
-                    h, w = frame.shape[:2]
-                    x1, x2 = max(0, x1), min(w, x2)
-                    y1, y2 = max(0, y1), min(h, y2)
+                    height, width = frame.shape[:2]
+                    x1, x2 = max(0, x1), min(width, x2)
+                    y1, y2 = max(0, y1), min(height, y2)
                     if x2 <= x1 or y2 <= y1:
                         continue
+
                     crop = frame[y1:y2, x1:x2]
-                    ocr_output = ocr(crop)
-                    rows = ocr_output[0] if isinstance(ocr_output, tuple) else ocr_output
-                    if rows is None or len(rows) == 0:
+                    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+                    _, thresholded = cv2.threshold(gray, 64, 255, cv2.THRESH_BINARY_INV)
+                    # Try the upstream-style thresholded crop first, then
+                    # grayscale as a fallback; choose the clearest OCR line.
+                    candidates = []
+                    for ocr_image in (thresholded, gray):
+                        candidates.extend(reader.readtext(ocr_image) or [])
+                    if not candidates:
                         continue
-                    # RapidOCR rows are [polygon, text, score]. Keep the
-                    # strongest OCR line in each detected plate crop.
-                    row = max(rows, key=lambda item: float(item[2]))
-                    text, ocr_confidence = str(row[1]), float(row[2])
-                    detection_confidence = float(box_obj.conf[0].item())
+                    _, text, ocr_confidence = max(candidates, key=lambda row: float(row[2]))
                     reads.append(PlateRead(
-                        text=text,
-                        confidence=ocr_confidence,
-                        detection_confidence=detection_confidence,
+                        text=str(text),
+                        confidence=float(ocr_confidence),
+                        detection_confidence=float(box_obj.conf[0].item()),
                         box=[x1, y1, x2, y2],
                     ))
             return RecognitionResult(reads=reads, backend=self.name)
         except Exception as exc:
-            raise RuntimeError(f"YOLOv11 + RapidOCR inference failed: {exc}") from exc
+            raise RuntimeError(f"YOLOv8 + EasyOCR inference failed: {exc}") from exc
 
     def health(self) -> dict:
         available = self._ensure()
         return {
             "backend": self.name,
             "available": available,
-            "detector": "YOLOv11 fine-tuned license plate detector",
-            "ocr": "RapidOCR ONNX Runtime",
+            "detector": "YOLOv8 custom plate detector",
+            "ocr": "EasyOCR (English)",
             "weights": str(self._weights),
             "weights_present": self._weights.is_file(),
             "device": self._device,
@@ -276,8 +281,8 @@ class RoboflowAdapter:
 def build_adapter(settings: Settings) -> RecognitionAdapter:
     """Create the adapter selected by ``ANPR_RECOGNITION_BACKEND``."""
     backend = (settings.recognition_backend or "mock").strip().lower()
-    if backend in {"yolov11_rapidocr", "yolov11", "rapidocr"}:
-        return YOLOv11RapidOCRAdapter(settings)
+    if backend in {"yolov8_easyocr", "yolov8", "easyocr"}:
+        return YOLOv8EasyOCRAdapter(settings)
     if backend == "fastalpr":
         return FastALPRAdapter(settings.fastalpr_detector, settings.fastalpr_ocr)
     if backend == "roboflow":

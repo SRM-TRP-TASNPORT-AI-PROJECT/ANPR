@@ -12,18 +12,18 @@
     <section class="panel glass3d section-panel" style="margin-top:48px">
       <p class="eyebrow panel-kicker">OPEN-SOURCE NOTICES</p>
       <h1>Licenses &amp; source</h1>
-      <p>This application integrates the YOLOv11 + RapidOCR approach selected from <a href="https://github.com/Rogit-28/ANPR">Rogit-28/ANPR</a>. No source files from that repository are copied into this adapter. The implementation uses the independently installed Ultralytics and RapidOCR packages and a separately downloaded detector checkpoint.</p>
+      <p>This application adapts the recognition approach in <a href="https://github.com/computervisioneng/automatic-number-plate-recognition-python-yolov8">ComputerVisionEng's YOLOv8 ANPR repository</a>. This web integration retains its own API, webcam flow and event store.</p>
       <h2>AGPL-3.0</h2>
-      <p>YOLOv11 and the selected MorseTechLab license-plate checkpoint are identified by their upstream distributors as AGPL-3.0. This application is offered under the GNU Affero General Public License version 3. The complete license text is available <a href="/LICENSE-AGPL-3.0.txt">here</a>. There is no warranty. Recipients may modify and redistribute covered works in accordance with that license.</p>
-      <p>When operating a modified covered version for users over a network, the operator must meet the AGPL-3.0 requirements, including making the Corresponding Source of the version running available to those users. This page is a notice and license copy; it is not by itself a substitute for publishing the complete corresponding source and build/run instructions for a deployed version.</p>
-      <h2>Model attribution</h2>
+      <p>The upstream project and this application are under the GNU Affero General Public License version 3. The complete license is <a href="/LICENSE-AGPL-3.0.txt">available here</a>. There is no warranty. Recipients may modify and redistribute covered works subject to that license.</p>
+      <p>For network operation of a modified covered version, operators must meet the AGPL-3.0 requirements, including offering users the Corresponding Source of the version actually running. This notice and license copy alone do not satisfy that source offer.</p>
+      <h2>Third-party notices</h2>
       <ul>
-        <li><strong>Ultralytics YOLO11</strong> — Ultralytics; <a href="https://github.com/ultralytics/ultralytics">source</a>, AGPL-3.0.</li>
-        <li><strong>YOLOv11 license-plate checkpoint</strong> — MorseTechLab, trained with Roboflow; <a href="https://huggingface.co/morsetechlab/yolov11-license-plate-detection">model card / weights</a>. The model card requests attribution to Roboflow, Ultralytics, and MorseTechLab and identifies the model as AGPL-3.0.</li>
-        <li><strong>RapidOCR</strong> — RapidAI; <a href="https://github.com/RapidAI/RapidOCR">source</a>, Apache-2.0. OCR model files have their own upstream notices; review the installed package/model notices.</li>
-        <li><strong>Rogit-28/ANPR</strong> — selected as an architectural reference: <a href="https://github.com/Rogit-28/ANPR">repository</a>.</li>
+        <li><strong>ComputerVisionEng ANPR</strong> — <a href="https://github.com/computervisioneng/automatic-number-plate-recognition-python-yolov8">source repository</a>, AGPL-3.0.</li>
+        <li><strong>Ultralytics YOLOv8</strong> — <a href="https://github.com/ultralytics/ultralytics">source</a>, AGPL-3.0.</li>
+        <li><strong>EasyOCR</strong> — <a href="https://github.com/JaidedAI/EasyOCR">source</a>, Apache-2.0.</li>
+        <li><strong>SORT tracker</strong> — referenced upstream but not included in this web integration; <a href="https://github.com/abewley/sort">source</a>.</li>
       </ul>
-      <p>Detector weights are downloaded by the operator and are not bundled in this repository. Review the exact model card, package versions, notices, and terms for every redistributed model and dependency. This notice is not legal advice.</p>
+      <p>The custom plate-detector weights are not bundled. The upstream points to a separate source for those files; confirm the exact weight and dataset terms with their providers before use or redistribution. This notice is not legal advice.</p>
       <p><a href="/">← Return to dashboard</a></p>
     </section>
   </main>

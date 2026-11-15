@@ -6,22 +6,22 @@ from types import ModuleType, SimpleNamespace
 import numpy as np
 
 from app.config import Settings
-from app.recognition import YOLOv11RapidOCRAdapter, build_adapter
+from app.recognition import YOLOv8EasyOCRAdapter, build_adapter
 
 
-def test_selected_yolo_rapidocr_backend_is_configurable(tmp_path):
-    settings = Settings(yolo_weights=tmp_path / "not-downloaded.pt")
+def test_selected_yolov8_easyocr_backend_requires_external_weights(tmp_path):
+    settings = Settings(yolov8_plate_weights=tmp_path / "not-provided.pt")
     adapter = build_adapter(settings)
-    assert isinstance(adapter, YOLOv11RapidOCRAdapter)
+    assert isinstance(adapter, YOLOv8EasyOCRAdapter)
     health = adapter.health()
-    assert health["backend"] == "yolov11_rapidocr"
+    assert health["backend"] == "yolov8_easyocr"
     assert health["available"] is False
     assert health["weights_present"] is False
-    assert "download_plate_model.py" in health["error"]
+    assert "obtain it from the model author" in health["error"]
 
 
-def test_yolo_rapidocr_adapter_returns_plate_crops(tmp_path, monkeypatch):
-    weights = tmp_path / "model.pt"
+def test_yolov8_easyocr_adapter_reads_plate_crop(tmp_path, monkeypatch):
+    weights = tmp_path / "plate-model.pt"
     weights.write_bytes(b"test model placeholder")
 
     class TensorList(list):
@@ -41,21 +41,27 @@ def test_yolo_rapidocr_adapter_returns_plate_crops(tmp_path, monkeypatch):
             assert kwargs["conf"] == 0.4
             return [SimpleNamespace(boxes=[Box()])]
 
-    class FakeRapidOCR:
-        def __call__(self, crop):
-            assert crop.shape == (11, 19, 3)
-            return ([([0, 0, 1, 1], "TN09AB1234", 0.87)], 0.01)
+    class FakeReader:
+        def readtext(self, image):
+            assert image.shape == (11, 19)
+            return [(None, "TN09AB1234", 0.87)]
 
     ultralytics = ModuleType("ultralytics")
     ultralytics.YOLO = FakeYOLO
-    rapidocr = ModuleType("rapidocr_onnxruntime")
-    rapidocr.RapidOCR = FakeRapidOCR
-    monkeypatch.setitem(sys.modules, "ultralytics", ultralytics)
-    monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", rapidocr)
+    easyocr = ModuleType("easyocr")
 
-    adapter = YOLOv11RapidOCRAdapter(Settings(yolo_weights=weights))
+    def fake_reader(languages, gpu):
+        assert languages == ["en"]
+        assert gpu is False
+        return FakeReader()
+
+    easyocr.Reader = fake_reader
+    monkeypatch.setitem(sys.modules, "ultralytics", ultralytics)
+    monkeypatch.setitem(sys.modules, "easyocr", easyocr)
+
+    adapter = YOLOv8EasyOCRAdapter(Settings(yolov8_plate_weights=weights))
     result = adapter.recognize(np.zeros((32, 32, 3), dtype=np.uint8))
-    assert result.backend == "yolov11_rapidocr"
+    assert result.backend == "yolov8_easyocr"
     assert len(result.reads) == 1
     assert result.reads[0].text == "TN09AB1234"
     assert result.reads[0].confidence == 0.87
