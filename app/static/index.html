@@ -64,10 +64,11 @@
           <div class="camera-actions">
             <button id="btn-start" class="button button-secondary" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 9 6-9 6V4Z" fill="currentColor"/></svg>Start preview</button>
             <button id="btn-stop" class="button button-quiet" type="button" disabled>Stop</button>
+            <button id="btn-live-scan" class="button button-secondary" type="button" disabled>Start live scan</button>
           </div>
           <button id="btn-capture" class="button button-primary" type="button" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h2l1-1.5h5L13.5 5h2A1.5 1.5 0 0 1 17 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5v-8ZM10 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" fill="currentColor"/></svg>Capture &amp; read plate</button>
         </div>
-        <p class="camera-help"><span class="help-icon" aria-hidden="true">i</span> Capture sends one still frame to the configured recognition service. No continuous recording.</p>
+        <p class="camera-help"><span class="help-icon" aria-hidden="true">i</span> Live scan sends a still frame every 1.5 seconds while enabled; frames are not stored by default. Stop scanning any time.</p>
         <p class="error-banner" id="camera-error" role="alert" hidden></p>
       </section>
 
@@ -135,7 +136,7 @@
       <div class="table-footer"><span id="events-count">Showing recent events</span><button id="refresh-events" class="text-button" type="button">Refresh list</button></div>
     </section>
 
-    <footer class="footer"><span>SRM TRP · ANPR GATE OPERATIONS</span><span>Local times displayed in Asia/Kolkata · Images are not retained by default</span></footer>
+    <footer class="footer"><span>SRM TRP · ANPR GATE OPERATIONS</span><span>Local times displayed in Asia/Kolkata · Images are not retained by default · <a href="/licenses">Licenses &amp; source</a></span></footer>
   </main>
 
   <dialog id="correct-dialog" class="modal glass3d" aria-labelledby="correct-title">

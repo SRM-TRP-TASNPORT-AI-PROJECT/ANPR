@@ -105,8 +105,20 @@ def test_dashboard_served(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "SRM TRP ANPR" in r.text
+    assert 'id="btn-live-scan"' in r.text
+    assert "every 1.5 seconds" in r.text
     assert '/app.css' in r.text
     assert '/app.js' in r.text
+
+
+def test_license_notices_are_served(client):
+    notices = client.get("/licenses")
+    license_text = client.get("/LICENSE-AGPL-3.0.txt")
+    assert notices.status_code == 200
+    assert "AGPL-3.0" in notices.text
+    assert "MorseTechLab" in notices.text
+    assert license_text.status_code == 200
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in license_text.text
 
 
 def test_dashboard_assets_available_for_firebase_and_local(client):

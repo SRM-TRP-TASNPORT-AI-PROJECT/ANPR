@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ANPR_RECOGNITION_BACKEND=mock
 
 WORKDIR /app
-COPY requirements.txt pyproject.toml ./
+COPY requirements.txt pyproject.toml LICENSE ./
 COPY app ./app
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir .
