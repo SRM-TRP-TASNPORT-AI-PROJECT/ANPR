@@ -36,9 +36,9 @@ class Settings:
 
     db_path: Path = field(default_factory=lambda: DATA_DIR / "anpr.db")
     captures_dir: Path = field(default_factory=lambda: DATA_DIR / "captures")
-    recognition_backend: str = "yolov11_rapidocr"
-    yolo_weights: Path = field(default_factory=lambda: DATA_DIR / "models" / "license-plate-finetune-v1s.pt")
-    yolo_device: str = "auto"
+    recognition_backend: str = "yolov8_easyocr"
+    yolov8_plate_weights: Path = field(default_factory=lambda: DATA_DIR / "models" / "license_plate_detector.pt")
+    yolo_device: str = "cpu"
     yolo_confidence: float = 0.4
     yolo_iou: float = 0.45
     yolo_input_size: int = 640
@@ -61,9 +61,9 @@ def load_settings() -> Settings:
     return Settings(
         db_path=Path(os.environ.get("ANPR_DB_PATH", str(DATA_DIR / "anpr.db"))),
         captures_dir=Path(os.environ.get("ANPR_CAPTURES_DIR", str(DATA_DIR / "captures"))),
-        recognition_backend=os.environ.get("ANPR_RECOGNITION_BACKEND", "yolov11_rapidocr").strip().lower(),
-        yolo_weights=Path(os.environ.get("ANPR_YOLO_WEIGHTS", str(DATA_DIR / "models" / "license-plate-finetune-v1s.pt"))),
-        yolo_device=os.environ.get("ANPR_YOLO_DEVICE", "auto").strip(),
+        recognition_backend=os.environ.get("ANPR_RECOGNITION_BACKEND", "yolov8_easyocr").strip().lower(),
+        yolov8_plate_weights=Path(os.environ.get("ANPR_YOLOV8_PLATE_WEIGHTS", str(DATA_DIR / "models" / "license_plate_detector.pt"))),
+        yolo_device=os.environ.get("ANPR_YOLO_DEVICE", "cpu").strip(),
         yolo_confidence=_get_float("ANPR_YOLO_CONFIDENCE", 0.4),
         yolo_iou=_get_float("ANPR_YOLO_IOU", 0.45),
         yolo_input_size=_get_int("ANPR_YOLO_INPUT_SIZE", 640),
