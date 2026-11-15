@@ -68,7 +68,18 @@
           </div>
           <button id="btn-capture" class="button button-primary" type="button" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h2l1-1.5h5L13.5 5h2A1.5 1.5 0 0 1 17 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5v-8ZM10 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" fill="currentColor"/></svg>Capture &amp; read plate</button>
         </div>
-        <p class="camera-help"><span class="help-icon" aria-hidden="true">i</span> Live scan sends a still frame every 1.5 seconds while enabled; frames are not stored by default. Stop scanning any time.</p>
+        <div class="image-test-controls" aria-label="Test recognition with a saved photo">
+          <label class="button button-secondary" for="test-image-input">Choose plate photo</label>
+          <input id="test-image-input" type="file" accept="image/*" hidden />
+          <span id="test-image-name" class="image-test-name" role="status" aria-live="polite">No photo selected</span>
+          <button id="btn-read-image" class="button button-primary" type="button" disabled>Read photo</button>
+        </div>
+        <div id="test-image-preview" class="image-test-preview" hidden>
+          <img id="test-image-thumb" alt="Selected plate photo preview" />
+          <div><strong id="test-image-filename"></strong><span>Selected on this device · upload only when you press Read photo</span></div>
+          <button id="btn-clear-image" class="button button-quiet" type="button">Clear</button>
+        </div>
+        <p class="camera-help"><span class="help-icon" aria-hidden="true">i</span> You can capture from the webcam or select a saved photo on this device. Live scan submits frames every 1.5 seconds; images are not retained by default.</p>
         <p class="error-banner" id="camera-error" role="alert" hidden></p>
       </section>
 

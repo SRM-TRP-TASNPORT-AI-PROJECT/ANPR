@@ -206,6 +206,13 @@ h1, h2, p { margin-top: 0; }
 .button-secondary:hover:not(:disabled), .button-quiet:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--surface-high)); }
 #btn-live-scan.is-scanning { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); background: color-mix(in srgb, var(--red) 9%, var(--surface-high)); }
 .button-quiet { color: var(--text-soft); border-color: var(--line); background: transparent; }
+.image-test-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--surface-high) 50%, transparent); }
+.image-test-name { flex: 1 1 100px; min-width: 0; overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.image-test-preview { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface-high) 55%, transparent); }
+.image-test-preview img { width: 70px; height: 52px; flex: 0 0 auto; border-radius: 6px; background: var(--bg); object-fit: cover; }
+.image-test-preview div { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
+.image-test-preview strong { overflow: hidden; color: var(--text-soft); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.image-test-preview span { color: var(--muted); font-size: 8px; line-height: 1.4; }
 .camera-help { display: flex; align-items: center; gap: 7px; margin: 11px 0 0; color: var(--muted); font-size: 9px; line-height: 1.55; }
 .help-icon { display: inline-grid; place-items: center; flex: 0 0 auto; width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 9px; font-weight: 700; }
 .error-banner { margin: 10px 0 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); border-radius: 9px; color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); font-size: 10px; line-height: 1.45; }
@@ -331,6 +338,7 @@ h1, h2, p { margin-top: 0; }
   .stat-accent { height: 31px; }
   .stat-note { font-size: 8px; }
   .camera-controls { grid-template-columns: 1fr; }
+  .image-test-controls .button { flex: 1; }
   .action-row { align-items: stretch; flex-direction: column; }
   .camera-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .action-row > .button { min-height: 42px; }

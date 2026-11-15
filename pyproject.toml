@@ -1,14 +1,13 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "srm-trp-anpr"
 version = "0.1.0"
 description = "Local-first SRM TRP automatic number plate recognition prototype"
-license = { file = "LICENSE" }
+license = "AGPL-3.0-only"
 requires-python = ">=3.10"
-classifiers = ["License :: OSI Approved :: GNU Affero General Public License v3"]
 dependencies = [
   "fastapi>=0.110,<1.0",
   "uvicorn[standard]>=0.27,<1.0",
@@ -18,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8.0", "httpx>=0.27", "ruff>=0.4", "mypy>=1.9"]
+test = ["pytest>=8.0", "httpx2>=2,<3", "ruff>=0.4", "mypy>=1.9"]
 fastalpr = ["fast-alpr[onnx]>=0.4.0"]
 yolov8 = ["ultralytics>=8.0.114,<9", "easyocr>=1.7,<2", "numpy>=1.24,<2"]
 

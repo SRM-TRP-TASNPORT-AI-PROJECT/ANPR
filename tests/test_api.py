@@ -106,6 +106,8 @@ def test_dashboard_served(client):
     assert r.status_code == 200
     assert "SRM TRP ANPR" in r.text
     assert 'id="btn-live-scan"' in r.text
+    assert 'id="test-image-input"' in r.text
+    assert 'id="btn-read-image"' in r.text
     assert "every 1.5 seconds" in r.text
     assert '/app.css' in r.text
     assert '/app.js' in r.text
