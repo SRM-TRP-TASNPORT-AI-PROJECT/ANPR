@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SRM TRP ANPR — Gate Dashboard</title>
+<link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>SRM TRP ANPR</h1>
+    <p class="subtitle">Automatic Number Plate Recognition — Gate Entry / Exit</p>
+  </div>
+  <div class="status-pill" id="system-status" role="status" aria-live="polite">Checking…</div>
+</header>
+
+<main class="layout">
+  <!-- Live camera -->
+  <section class="card" aria-labelledby="cam-heading">
+    <h2 id="cam-heading">Live camera</h2>
+    <div class="video-wrap">
+      <video id="preview" autoplay playsinline muted aria-label="Camera preview"></video>
+      <div class="video-overlay" id="video-overlay">Camera not started</div>
+    </div>
+    <div class="row">
+      <label for="camera-select">Camera (this device)</label>
+      <select id="camera-select" aria-label="Select webcam device"></select>
+    </div>
+    <div class="row">
+      <label for="gate-select">Gate camera</label>
+      <select id="gate-select" aria-label="Select gate camera configuration"></select>
+    </div>
+    <div class="row btn-row">
+      <button id="btn-start" type="button">Start camera</button>
+      <button id="btn-stop" type="button" disabled>Stop</button>
+      <button id="btn-capture" type="button" disabled>Capture &amp; read plate</button>
+    </div>
+    <p class="hint" id="camera-hint">Allow camera access when prompted. If the wrong webcam is selected, pick it from “Camera (this device)”.</p>
+    <p class="error" id="camera-error" role="alert" hidden></p>
+  </section>
+
+  <!-- Latest recognition -->
+  <section class="card" aria-labelledby="latest-heading">
+    <h2 id="latest-heading">Latest recognition</h2>
+    <div id="latest-empty" class="empty">No plate read yet. Start the camera and capture a frame.</div>
+    <dl id="latest-card" class="latest" hidden>
+      <div><dt>Plate</dt><dd class="plate-big" id="latest-plate">—</dd></div>
+      <div><dt>Direction</dt><dd><span class="badge" id="latest-dir">—</span></dd></div>
+      <div><dt>Confidence</dt><dd id="latest-conf">—</dd></div>
+      <div><dt>Camera</dt><dd id="latest-cam">—</dd></div>
+      <div><dt>Time</dt><dd id="latest-time">—</dd></div>
+      <div><dt>State</dt><dd id="latest-state">—</dd></div>
+    </dl>
+    <p class="hint">“Plate detected” means a plate was found in the frame. “Plate read” means valid text was extracted. “Entry logged” means the event was saved to the local database.</p>
+  </section>
+
+  <!-- Camera configuration -->
+  <section class="card wide" aria-labelledby="cfg-heading">
+    <h2 id="cfg-heading">Camera configuration</h2>
+    <table class="table" id="camera-table">
+      <thead><tr><th>ID</th><th>Name</th><th>Direction</th><th>Source</th><th>Enabled</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <form id="camera-form" class="form-grid">
+      <label>New camera ID <input name="id" required placeholder="CAM-03" /></label>
+      <label>Name <input name="name" required placeholder="Staff Gate" /></label>
+      <label>Direction
+        <select name="direction"><option value="IN">IN</option><option value="OUT">OUT</option></select>
+      </label>
+      <label>Source <input name="source" value="default" /></label>
+      <button type="submit">Add camera</button>
+    </form>
+  </section>
+
+  <!-- Events -->
+  <section class="card wide" aria-labelledby="events-heading">
+    <h2 id="events-heading">Entry / exit history</h2>
+    <form id="filter-form" class="form-grid">
+      <label>Plate contains <input name="plate" placeholder="TN09" /></label>
+      <label>Camera <input name="camera_id" placeholder="CAM-01" /></label>
+      <label>Direction
+        <select name="direction"><option value="">Any</option><option value="IN">IN</option><option value="OUT">OUT</option></select>
+      </label>
+      <label>Status
+        <select name="status"><option value="">Any</option><option value="confirmed">Confirmed</option><option value="needs_review">Needs review</option></select>
+      </label>
+      <label>From (local) <input name="from_time" type="datetime-local" /></label>
+      <label>To (local) <input name="to_time" type="datetime-local" /></label>
+      <button type="submit">Search</button>
+      <a id="csv-link" href="/api/events/export.csv" download>Export CSV</a>
+    </form>
+    <div id="events-empty" class="empty">No events yet.</div>
+    <table class="table" id="events-table" hidden>
+      <thead><tr><th>Plate</th><th>IN/OUT</th><th>Camera</th><th>Time (local)</th><th>Confidence</th><th>Status</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+
+<!-- Correction dialog -->
+<dialog id="correct-dialog" aria-labelledby="correct-title">
+  <form method="dialog" id="correct-form">
+    <h2 id="correct-title">Correct plate</h2>
+    <p>Event <span id="correct-id"></span> — enter the correct plate text.</p>
+    <label>Plate <input id="correct-plate" required /></label>
+    <p class="error" id="correct-error" role="alert" hidden></p>
+    <div class="btn-row">
+      <button type="submit">Save correction</button>
+      <button type="button" id="correct-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
