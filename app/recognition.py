@@ -18,7 +18,7 @@ in :func:`build_adapter`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import cv2
 import numpy as np
@@ -96,8 +96,8 @@ class YOLOv8EasyOCRAdapter:
         self._confidence = settings.yolo_confidence
         self._iou = settings.yolo_iou
         self._image_size = settings.yolo_input_size
-        self._model = None
-        self._reader = None
+        self._model: Any = None
+        self._reader: Any = None
         self._error: str | None = None
 
     def _ensure(self) -> bool:
@@ -110,7 +110,7 @@ class YOLOv8EasyOCRAdapter:
                     "The upstream repo does not include the checkpoint; obtain "
                     "it from the model author and set ANPR_YOLOV8_PLATE_WEIGHTS."
                 )
-            import easyocr  # type: ignore[import-not-found]
+            import easyocr  # type: ignore[import-not-found,import-untyped]
             from ultralytics import YOLO  # type: ignore[import-not-found]
 
             self._model = YOLO(str(self._weights))
@@ -154,7 +154,7 @@ class YOLOv8EasyOCRAdapter:
                     _, thresholded = cv2.threshold(gray, 64, 255, cv2.THRESH_BINARY_INV)
                     # Try the upstream-style thresholded crop first, then
                     # grayscale as a fallback; choose the clearest OCR line.
-                    candidates = []
+                    candidates: list[tuple[Any, str, float]] = []
                     for ocr_image in (thresholded, gray):
                         candidates.extend(reader.readtext(ocr_image) or [])
                     if not candidates:

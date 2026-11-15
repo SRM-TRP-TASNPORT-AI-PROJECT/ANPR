@@ -118,11 +118,12 @@ For any covered version you distribute, provide its license and Corresponding So
 - `PATCH /api/events/{event_id}/correct`
 - `GET /licenses`, `GET /LICENSE-AGPL-3.0.txt`
 
-Run checks with:
+Install the test tools (including Starlette's current `httpx2` test client) and run checks with:
 
 ```bash
+pip install -e '.[test]'
 pytest -q
-ruff check app tests scripts
+ruff check app tests
 mypy app
 python -m compileall -q app tests
 node --check app/static/app.js
