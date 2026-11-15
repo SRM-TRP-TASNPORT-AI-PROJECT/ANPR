@@ -1,0 +1,15 @@
+# Core local application
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.27,<1.0
+python-multipart>=0.0.9
+numpy>=1.24
+opencv-python-headless>=4.9
+
+# Test tooling
+pytest>=8.0
+httpx>=0.27
+ruff>=0.4
+mypy>=1.9
+
+# Optional local recognition (install separately when ready):
+# fast-alpr[onnx]>=0.4.0
