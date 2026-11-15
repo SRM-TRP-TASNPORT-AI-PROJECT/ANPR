@@ -1,8 +1,4 @@
-"""Application configuration from environment variables.
-
-All settings have safe local defaults. Secrets (e.g. Roboflow API key)
-are read only from the environment and never exposed to the browser.
-"""
+"""Runtime configuration loaded from environment variables."""
 
 from __future__ import annotations
 
@@ -17,9 +13,7 @@ DATA_DIR.mkdir(exist_ok=True)
 
 def _get_bool(name: str, default: bool) -> bool:
     raw = os.environ.get(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return default if raw is None else raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _get_float(name: str, default: float) -> float:
@@ -42,42 +36,39 @@ class Settings:
 
     db_path: Path = field(default_factory=lambda: DATA_DIR / "anpr.db")
     captures_dir: Path = field(default_factory=lambda: DATA_DIR / "captures")
-    # Recognition backend: "mock" | "fastalpr" | "roboflow"
-    recognition_backend: str = "mock"
+    recognition_backend: str = "yolov11_rapidocr"
+    yolo_weights: Path = field(default_factory=lambda: DATA_DIR / "models" / "license-plate-finetune-v1s.pt")
+    yolo_device: str = "auto"
+    yolo_confidence: float = 0.4
+    yolo_iou: float = 0.45
+    yolo_input_size: int = 640
     fastalpr_detector: str = "yolo-v9-t-384-license-plate-end2end"
     fastalpr_ocr: str = "cct-xs-v2-global-model"
-    # Roboflow (hosted, opt-in only). Key stays server-side.
     roboflow_api_key: str = ""
     roboflow_project: str = ""
     roboflow_model: str = ""
     roboflow_version: str = ""
-    # Event rules
     min_confidence: float = 0.5
     cooldown_sec: int = 60
-    # Privacy: captured frames are OFF by default.
     save_images: bool = False
-    # Display timezone for the dashboard (events are stored in UTC).
     display_tz: str = "Asia/Kolkata"
     mock_plate: str = "TN09AB1234"
     mock_confidence: float = 0.95
 
 
 def load_settings() -> Settings:
-    """Build settings from the environment (re-read on each call)."""
+    """Build settings from environment (re-read on each call)."""
     return Settings(
         db_path=Path(os.environ.get("ANPR_DB_PATH", str(DATA_DIR / "anpr.db"))),
-        captures_dir=Path(
-            os.environ.get("ANPR_CAPTURES_DIR", str(DATA_DIR / "captures"))
-        ),
-        recognition_backend=os.environ.get(
-            "ANPR_RECOGNITION_BACKEND", "mock"
-        ).strip().lower(),
-        fastalpr_detector=os.environ.get(
-            "ANPR_FASTALPR_DETECTOR", "yolo-v9-t-384-license-plate-end2end"
-        ),
-        fastalpr_ocr=os.environ.get(
-            "ANPR_FASTALPR_OCR", "cct-xs-v2-global-model"
-        ),
+        captures_dir=Path(os.environ.get("ANPR_CAPTURES_DIR", str(DATA_DIR / "captures"))),
+        recognition_backend=os.environ.get("ANPR_RECOGNITION_BACKEND", "yolov11_rapidocr").strip().lower(),
+        yolo_weights=Path(os.environ.get("ANPR_YOLO_WEIGHTS", str(DATA_DIR / "models" / "license-plate-finetune-v1s.pt"))),
+        yolo_device=os.environ.get("ANPR_YOLO_DEVICE", "auto").strip(),
+        yolo_confidence=_get_float("ANPR_YOLO_CONFIDENCE", 0.4),
+        yolo_iou=_get_float("ANPR_YOLO_IOU", 0.45),
+        yolo_input_size=_get_int("ANPR_YOLO_INPUT_SIZE", 640),
+        fastalpr_detector=os.environ.get("ANPR_FASTALPR_DETECTOR", "yolo-v9-t-384-license-plate-end2end"),
+        fastalpr_ocr=os.environ.get("ANPR_FASTALPR_OCR", "cct-xs-v2-global-model"),
         roboflow_api_key=os.environ.get("ROBOFLOW_API_KEY", ""),
         roboflow_project=os.environ.get("ROBOFLOW_PROJECT", ""),
         roboflow_model=os.environ.get("ROBOFLOW_MODEL", ""),

@@ -19,6 +19,8 @@ data/*.db
 data/*.db-*
 data/captures/*
 !data/captures/.gitkeep
+# Third-party model weights are fetched separately and kept out of Git.
+data/models/*
 
 # OS/editor
 .DS_Store

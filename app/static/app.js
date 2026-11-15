@@ -5,6 +5,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>\"']/g, (ch) => (
 }[ch]));
 const video = $("preview"), overlay = $("video-overlay");
 let stream = null, cameras = [], correctingId = null;
+let liveScanTimer = null, scanBusy = false;
 
 async function api(path, opts = {}) {
   const res = await fetch(path, opts);
@@ -152,6 +153,8 @@ function setCameraLive(live) {
   $("btn-start").disabled = live;
   $("btn-stop").disabled = !live;
   $("btn-capture").disabled = !live;
+  $("btn-live-scan").disabled = !live;
+  if (!live) stopLiveScan();
 }
 
 $("btn-start").addEventListener("click", async () => {
@@ -204,6 +207,7 @@ $("camera-select").addEventListener("change", async () => {
 });
 
 $("btn-stop").addEventListener("click", () => {
+  stopLiveScan();
   stream?.getTracks().forEach(t => t.stop()); stream = null;
   video.srcObject = null;
   overlay.style.display = "flex";
@@ -212,16 +216,22 @@ $("btn-stop").addEventListener("click", () => {
   setCameraLive(false);
 });
 
-$("btn-capture").addEventListener("click", async () => {
+async function captureFrame({ quiet = false } = {}) {
   const cameraId = $("gate-select").value;
-  if (!cameraId || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    $("camera-error").textContent = "The selected camera is not ready yet. Wait for the preview, then capture again.";
-    $("camera-error").hidden = false;
+  if (!cameraId || !stream || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    if (!quiet) {
+      $("camera-error").textContent = "The selected camera is not ready yet. Wait for the preview, then capture again.";
+      $("camera-error").hidden = false;
+    }
     return;
   }
+  if (scanBusy) return;
+  scanBusy = true;
   const button = $("btn-capture"), original = button.innerHTML;
-  button.disabled = true; button.innerHTML = "<span class=\"spinner\" aria-hidden=\"true\"></span>Reading frame…";
-  $("camera-error").hidden = true;
+  if (!quiet) {
+    button.disabled = true;
+    button.innerHTML = "<span class=\"spinner\" aria-hidden=\"true\"></span>Reading frame…";
+  }
   try {
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth || 640; canvas.height = video.videoHeight || 480;
@@ -237,10 +247,37 @@ $("btn-capture").addEventListener("click", async () => {
     $("camera-error").textContent = `Recognition request failed: ${e.message}. The event was not reported as logged.`;
     $("camera-error").hidden = false;
     setSystemStatus("Recognition request failed", "warn");
+    if (liveScanTimer) stopLiveScan();
   } finally {
+    scanBusy = false;
     button.innerHTML = original;
     button.disabled = !stream;
   }
+}
+
+$("btn-capture").addEventListener("click", () => captureFrame());
+
+function stopLiveScan() {
+  if (liveScanTimer) window.clearInterval(liveScanTimer);
+  liveScanTimer = null;
+  const button = $("btn-live-scan");
+  if (button) {
+    button.textContent = "Start live scan";
+    button.classList.remove("is-scanning");
+    button.setAttribute("aria-pressed", "false");
+  }
+}
+
+$("btn-live-scan").addEventListener("click", () => {
+  if (liveScanTimer) return stopLiveScan();
+  if (!stream) return;
+  $("camera-error").hidden = true;
+  const button = $("btn-live-scan");
+  button.textContent = "Stop live scan";
+  button.classList.add("is-scanning");
+  button.setAttribute("aria-pressed", "true");
+  captureFrame({ quiet: true });
+  liveScanTimer = window.setInterval(() => captureFrame({ quiet: true }), 1500);
 });
 
 function showLatest(r) {
