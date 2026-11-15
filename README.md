@@ -1,147 +1,204 @@
-# SRM TRP ANPR — local-first prototype
+# SRM TRP ANPR — local prototype
 
-A browser dashboard and FastAPI backend for gate-camera testing. The recognition flow is adapted from [ComputerVisionEng's YOLOv8 ANPR example](https://github.com/computervisioneng/automatic-number-plate-recognition-python-yolov8): a custom YOLOv8 plate detector, crop preprocessing, then EasyOCR. This app keeps its existing browser webcam, event database, review flow and API rather than copying the upstream video/CSV script. Browser capture supports manual stills and opt-in repeated live scanning.
+A standalone, local-first Automatic Number Plate Recognition prototype for SRM TRP gate operators. It serves a browser dashboard from a local FastAPI process, uses browser camera permissions to preview and capture frames, runs recognition on the local backend, and stores entry/exit events in SQLite. No cloud service is used by the default configuration.
 
-> **Prototype limits:** the upstream custom plate-detector weights are not in its Git repository. They must be obtained separately from the model author and the exact weight license reviewed. No accuracy, hardware compatibility, security certification or production readiness is claimed. Mock recognition is only for testing the UI/database path.
+> **Prototype boundary:** the default `mock` recognizer always returns a sample plate and is for UI/integration testing only. It does not detect or read a real plate. Real local recognition is available through optional FastALPR, but its results on Indian plates have not been evaluated here. No webcam hardware test, Windows packaging, accuracy claim, or production/security certification has been performed.
 
-## Features
+## Current features
 
-- Browser webcam preview with manual **Capture & read plate** and opt-in **Start live scan**. Live scan submits a still JPEG about every 1.5 seconds until stopped; frames are not retained by default.
-- YOLOv8 plate detection, grayscale/inverse-threshold crop preprocessing, and EasyOCR text extraction.
-- SQLite event history, camera-specific IN/OUT direction, review/correction, filters, CSV export, and cooldown duplicate suppression.
-- Dark/light glass-inspired dashboard. Firebase/Cloud Run files are scaffolding only; deployment requires the security, persistence, privacy and AGPL source-availability work described below.
+- Dashboard served at `http://127.0.0.1:8000/` with health status, live browser webcam preview, manual **Capture & read plate**, latest result, camera configuration, history/search, and CSV export.
+- Browser `getUserMedia` capture sends still JPEG frames to the local FastAPI backend. Operators can capture one frame or opt into live scan, which submits a still about every 1.5 seconds; no continuous video stream is uploaded.
+- Saved plate photos can be selected and submitted from the device running the dashboard or a phone on the same private Wi-Fi.
+- Seeded camera configurations: `CAM-01` / Gate Entry / **IN**, `CAM-02` / Gate Exit / **OUT**. Direction comes only from the selected camera configuration. It is never guessed from the plate.
+- SQLite events store normalized and raw OCR text, IN/OUT, camera ID/name, UTC timestamp, OCR and detector confidence, review/correction state, and optional local image path.
+- Invalid/empty reads do not create events. Low-confidence valid reads are marked `needs_review`; manual correction normalizes the plate and confirms the event.
+- Duplicate suppression is atomic for the same plate + camera within the configured cooldown.
+- Search supports plate substring, camera, direction, status and local date/time range; export filtered events as CSV.
+- Optional image retention is disabled by default. When explicitly enabled, a locally captured JPEG for a logged frame is kept under `data/captures/` (or configured `ANPR_CAPTURES_DIR`).
 
-## Requirements and setup
+## Requirements
 
-Python 3.10+, a modern browser and a webcam for camera testing. Browser camera access requires HTTPS or localhost.
+- Python 3.10 or newer.
+- A modern browser with camera access (Chrome/Edge/Firefox recommended) and a webcam for hardware testing.
+- Internet is needed only to install packages or (for FastALPR) download model files on first run. The mock app itself runs offline after setup.
 
-### Git Bash on Windows
+## Setup and run
 
-```bash
-cd /c/Users/kp571/ANPR
-python -m venv .venv
-source .venv/Scripts/activate
+### Windows PowerShell
+
+```powershell
+cd path\to\ANPR
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-pip install -e '.[yolov8]'
+Copy-Item .env.example .env
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+Open `http://127.0.0.1:8000/`. For the default local test, leave `ANPR_RECOGNITION_BACKEND=mock`. On first launch, the SQLite database is created automatically at `data/anpr.db` and camera defaults are seeded.
+
+If PowerShell blocks virtual-environment activation, use `Set-ExecutionPolicy -Scope Process RemoteSigned` in that PowerShell window, then activate again, or run `.venv\Scripts\python.exe -m pip install -r requirements.txt` and `.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000` without activation.
 
 ### macOS / Linux
 
 ```bash
 cd /path/to/ANPR
 python3 -m venv .venv
-source .venv/bin/activate
+. .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-pip install -e '.[yolov8]'
+cp .env.example .env
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Acquire the custom plate detector checkpoint from the source author as described in the [upstream README](https://github.com/computervisioneng/automatic-number-plate-recognition-python-yolov8#models). The upstream says it is available via [ComputerVisionEngineer on Patreon](https://www.patreon.com/ComputerVisionEngineer); it is **not** included in the repository, and this project has no downloader or permission to redistribute it. Review the weight and training-dataset terms before use. Store the checkpoint locally at `data/models/license_plate_detector.pt` (that path is Git-ignored), or point `ANPR_YOLOV8_PLATE_WEIGHTS` to its actual location. Then start the app:
+Visit `http://127.0.0.1:8000/`. `localhost`/`127.0.0.1` is intentional: browsers permit camera access from localhost. Do not expose this prototype to a public network; it has no authentication or role controls. Keep the terminal open while using it; press Ctrl+C to stop.
 
-```bash
-export ANPR_RECOGNITION_BACKEND=yolov8_easyocr
-export ANPR_YOLOV8_PLATE_WEIGHTS="$PWD/data/models/license_plate_detector.pt"
-export ANPR_YOLO_DEVICE=cpu
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+The app reads environment variables directly. It does not automatically load `.env`; the sample file documents settings and is safe to copy, but to override defaults export variables in the shell (or use your preferred environment loader). `.env` is ignored by Git.
 
-On Windows Git Bash, `export` applies to that terminal and its child process. The `cpu` device is the most portable initial check; set `ANPR_YOLO_DEVICE=auto` or a supported Ultralytics device after confirming your hardware/runtime. Visit `http://127.0.0.1:8000/` and `/api/health`. When dependencies or weights are missing, the dashboard still runs, but health reports recognition unavailable and real recognition returns a service-unavailable response. Restart the server after changing settings.
+## Select and test a webcam
 
-To check the UI/API without real weights, set `ANPR_RECOGNITION_BACKEND=mock` before startup. Mock always returns a fixed sample plate and is not OCR. FastALPR remains an optional legacy backend via `pip install -e '.[fastalpr]'`.
+1. Start the server and open the dashboard at the local URL. Grant camera permission when the browser prompts. If you previously denied permission, allow it in the browser's site settings and reload.
+2. Choose the device in **Camera (this device)**. Device names may appear only after permission is granted. Select **Gate camera** separately: this chooses the configured event camera and its IN/OUT direction; it does not choose the physical webcam.
+3. Click **Start camera** and verify the live preview. Use **Capture & read plate** for one frame, or opt into **Start live scan** to submit a still frame every 1.5 seconds; stop it any time.
+4. With the default mock backend, expected output is the fixed sample `TN09AB1234`; this proves the UI/API/database path only, not webcam plate recognition. Verify an event appears once and repeated reads within the cooldown say **Duplicate suppressed**.
+5. Select the other gate camera and check that the badge/event direction changes to OUT. Stop the camera when finished.
 
-## Testing the camera
+If no camera appears, check OS privacy settings, browser camera permission, USB connection, and close other applications using the camera. If the preview is black or the wrong device appears, stop the preview, select another camera, then start again. Camera hardware compatibility is not claimed until tested on your device.
 
-1. Start the local app and open `http://127.0.0.1:8000/`; allow camera access.
-2. Select the physical webcam and the configured gate camera. The gate camera supplies the event direction.
-3. Start preview, then use **Capture & read plate** for one frame or **Start live scan** for repeated still frames. Stop scanning when finished.
-4. Check the latest result and event history. Invalid reads do not create events; low-confidence valid reads require review; duplicate plate/camera reads inside the cooldown are suppressed.
+## Test with a saved photo on a phone
 
-For a direct image API test:
+The dashboard can read a saved photo without using a webcam. To open it on a phone sharing the same private Wi-Fi as the Windows PC:
 
-```bash
-curl -F 'camera_id=CAM-01' \
-  -F 'image=@/path/to/authorized-test-plate.jpg' \
-  http://127.0.0.1:8000/api/recognize
-```
-
-Use images you are authorized to process. Health reporting that a model loaded does not establish recognition quality. Evaluate with varied, consented Tamil Nadu plate images under the intended camera angle, distance, blur, glare and lighting. Do not rely on this prototype alone for access decisions.
-
-## Test with an image on your phone
-
-The dashboard can accept a saved photo without using a webcam. To open the dashboard on a phone on the same private Wi-Fi as your Windows PC:
-
-1. Start the app so it listens on the local network:
+1. Run the app so it listens on the local network:
 
    ```bash
    python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
    ```
 
-2. In Windows, run `ipconfig` and note the PC's **Wi-Fi IPv4 Address** (for example `192.168.1.25`). On your phone, open `http://192.168.1.25:8000` using your actual address.
-3. Choose the configured gate camera, tap **Choose plate photo**, select an image from the phone's gallery, then tap **Read photo**. The result appears in the dashboard. Use the YOLOv8 backend and a valid plate-detector checkpoint for a real read; mock mode returns its fixed sample.
+2. On Windows, run `ipconfig` and note the PC's Wi-Fi IPv4 address. On the phone, open `http://<PC-address>:8000` using that address.
+3. Select the gate camera, tap **Choose plate photo**, pick an image from the phone gallery, then tap **Read photo**. For real recognition, configure FastALPR and validate it with authorized Indian-plate examples. Mock mode returns a fixed sample and is not OCR.
 
-The phone and PC must be on the same non-guest Wi-Fi network. If Windows Firewall asks, allow Python/Uvicorn on **Private networks** only. This HTTP LAN method supports photo selection/upload; browsers may block webcam access on a non-secure LAN origin. For a webcam test, open the dashboard on the PC at `http://127.0.0.1:8000` and hold the photo displayed on your phone in front of the PC's webcam. Do not port-forward this app or use it on an untrusted/public network; it has no authentication. Stop the server when testing is done.
+Keep both devices on the same trusted, non-guest Wi-Fi network. If Windows Firewall asks, allow Python/Uvicorn on **Private networks** only. Do not port-forward the app or use it on an untrusted/public network; it has no authentication. Webcam access on a non-secure LAN origin may be blocked by the browser, but saved-photo selection/upload works. Stop the server when finished.
 
-## Pipeline scope
+## UI themes
 
-The reference script processes a video file: it detects vehicles with COCO YOLOv8, tracks vehicle IDs with SORT, detects plates, assigns plates to vehicles, and writes CSV results. This dashboard instead receives independent browser still frames and persists plate events through its camera-aware service. It uses the YOLOv8 plate detector and EasyOCR parts of the reference approach; it does not vendor SORT or perform persistent vehicle-ID association. Existing event cooldown suppression is not a vehicle tracker. Continuous video-file processing and SORT tracking would need a separate stateful stream/job API to be added safely.
+The dashboard supports dark and light themes; the operator preference is saved in the browser. Panels use the supplied glass-inspired material treatment with a CSS-generated texture, so the interface does not make a third-party texture or font request. On a narrow screen, panels and forms stack and history remains horizontally scrollable.
 
-The reference repository itself does not contain the custom plate-detector checkpoint or the SORT module (its README directs users to obtain the weights separately and download SORT separately). This app intentionally does not silently download third-party model files or copy the upstream script's seven-character plate-format assumption; it preserves the existing broader plate validation and manual review flow.
+## Firebase Hosting / free-tier cloud preview
 
-## Configuration
+This repository now includes `firebase.json` for static Hosting from `app/static`, a same-origin `/api/**` rewrite to a Cloud Run service named `anpr-api` in `asia-south1`, and a demo `Dockerfile`. The frontend keeps calling relative `/api/...` paths; FastAPI also exposes `/app.css` and `/app.js` when run locally or in the container. Static Firebase Hosting has a no-cost quota, and Cloud Run has monthly no-cost usage quotas, but quota terms can change. Firebase Hosting's Cloud Run integration requires a linked Cloud Billing account even when usage might fall within Cloud Run's no-cost quotas. Check current [Firebase pricing](https://firebase.google.com/pricing) and [Cloud Run pricing](https://cloud.google.com/run/pricing) before deployment; this is not a promise of zero charges.
 
-Settings are read from environment variables; `.env` is not loaded automatically. See `.env.example`.
+**This configuration is a demo scaffold, not a safe production deployment. Do not publicly deploy the backend as-is.** The container defaults to `mock` recognition and SQLite at `/tmp/anpr.db`, which is ephemeral on Cloud Run and is not a shared durable database. The prototype also has no sign-in, authorization, rate limiting, or access audit. Public use would expose plate/event endpoints. Before real online use, first add Firebase Authentication and server-side ID-token verification/authorization, move persistence to a durable shared database (for example Firestore or PostgreSQL, with a reviewed adapter and migrations), set data retention/access policies, and choose an evaluated recognition service. Cloud-captured frames leave the gate device for server-side inference when an operator captures, starts live scan, or uploads a photo; get the owner's privacy approval before enabling cloud frame processing.
+
+To prepare a Firebase project after those gates are addressed:
+
+1. Create/select the owner's Firebase project and choose a deployment region supported by Firebase Hosting rewrites. `firebase.json` currently uses `asia-south1`; change it together with the Cloud Run service's region if needed.
+2. Install Firebase CLI and Google Cloud CLI, sign into the owner's accounts locally, and select the intended project. Do not share credentials in chat or commit local Firebase/Google credential files.
+3. Build and deploy the container as `anpr-api`; configure its authentication, durable database, secrets, and resource limits **before** allowing public requests. The `Dockerfile` marks `/tmp` persistence as temporary/demo only.
+4. Deploy Hosting with `firebase deploy --only hosting` only after the `/api/**` rewrite points to a correctly protected and durable backend. Test using a small non-sensitive test dataset, HTTPS webcam permission, and the mock recognizer first.
+
+Free-tier capacity is for evaluation, not a guaranteed operating budget. Plate inference, frame bandwidth, durable database usage, authentication, backups, and traffic can incur charges or exceed quotas. Avoid continuous frame uploads; the UI sends a single frame only when the operator captures.
+
+## Recognition backends
+
+### Mock (default and offline)
+
+```text
+ANPR_RECOGNITION_BACKEND=mock
+```
+
+Returns a configurable deterministic value (`ANPR_MOCK_PLATE`, default `TN09AB1234`) and confidence (`ANPR_MOCK_CONFIDENCE`, default `0.95`). Never use mock output as a real gate record.
+
+### FastALPR (local inference; not yet Indian-plate validated)
+
+Install the optional ONNX CPU extra into the active virtual environment:
+
+```bash
+pip install 'fast-alpr[onnx]>=0.4.0'
+```
+
+Set `ANPR_RECOGNITION_BACKEND=fastalpr` in the process environment, then start the app. In PowerShell use `$env:ANPR_RECOGNITION_BACKEND='fastalpr'`; in macOS/Linux shells use `export ANPR_RECOGNITION_BACKEND=fastalpr`. The adapter initializes lazily; model files may download the first time. Default model names are `yolo-v9-t-384-license-plate-end2end` for detection and `cct-xs-v2-global-model` for OCR. These are global models, not Indian-registration-specific. No representative Indian-plate dataset was supplied, so no accuracy result is available. Do not rely on it for unattended access decisions until it has been evaluated under the actual camera, angle, lighting, plate styles, and operating conditions.
+
+Check installation and startup status at `/api/health`. The adapter may report unavailable when optional dependencies, ONNX Runtime, model download, or runtime setup fail. Capture a test frame to verify actual behavior; a successful import is not an accuracy or hardware test.
+
+### Roboflow hosted inference
+
+Roboflow is **not implemented/enabled** in this prototype; selecting its placeholder backend will return a clear unsupported response. A future hosted adapter would send captured frames to Roboflow. It must only be implemented/enabled after the owner explicitly consents, with the key kept server-side in an environment variable—never in browser code, `.env.example`, Git, or chat. The project/model/version must be configured and its privacy/retention terms reviewed first.
+
+## Camera and event configuration
+
+The dashboard lets an operator add cameras and toggle enabled/disabled status. Each camera has an ID, display name, source text and explicit IN/OUT setting. `source` is presently descriptive metadata; physical webcam selection happens in the browser. Seed camera directions can be changed by editing the camera configuration in the dashboard only by adding a camera at present; updates to name/direction are available through the API:
+
+```bash
+curl -X PATCH http://127.0.0.1:8000/api/cameras/CAM-01 \
+  -H 'Content-Type: application/json' -d '{"direction":"IN"}'
+```
+
+Do not change a camera's direction to represent plate movement; configure each physical gate camera according to its installation. Disabled configured cameras reject recognition and do not create entries.
+
+### Environment options
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANPR_RECOGNITION_BACKEND` | `yolov8_easyocr` | `yolov8_easyocr`, `mock`, or optional `fastalpr` |
-| `ANPR_YOLOV8_PLATE_WEIGHTS` | `data/models/license_plate_detector.pt` | Separately acquired custom plate detector checkpoint |
-| `ANPR_YOLO_DEVICE` | `cpu` | Ultralytics/EasyOCR device setting; e.g. `cpu`, `0`, `cuda:0`, or `auto` |
-| `ANPR_YOLO_CONFIDENCE` | `0.4` | Detector confidence threshold |
-| `ANPR_YOLO_IOU` | `0.45` | Detector NMS IoU threshold |
-| `ANPR_YOLO_INPUT_SIZE` | `640` | Detector inference size |
-| `ANPR_MIN_CONFIDENCE` | `0.5` | Lower OCR confidence means manual review |
-| `ANPR_COOLDOWN_SEC` | `60` | Duplicate window per plate and camera |
-| `ANPR_DB_PATH` | `data/anpr.db` | SQLite database path |
-| `ANPR_SAVE_IMAGES` | `false` | Keep frames for logged events if explicitly enabled |
-| `ANPR_CAPTURES_DIR` | `data/captures` | Local retained-image folder |
-| `ANPR_TZ` | `Asia/Kolkata` | Display timezone; database timestamps are UTC |
+| `ANPR_RECOGNITION_BACKEND` | `mock` | `mock` or `fastalpr` |
+| `ANPR_DB_PATH` | `data/anpr.db` | Local SQLite file path |
+| `ANPR_MIN_CONFIDENCE` | `0.5` | Below this OCR confidence, valid reads are `needs_review` |
+| `ANPR_COOLDOWN_SEC` | `60` | Duplicate window per normalized plate + camera |
+| `ANPR_TZ` | `Asia/Kolkata` | Display timezone; DB timestamps remain UTC |
+| `ANPR_SAVE_IMAGES` | `false` | If true, keeps a JPEG only for logged frames |
+| `ANPR_CAPTURES_DIR` | `data/captures` | Local image retention folder |
+| `ANPR_FASTALPR_DETECTOR` | `yolo-v9-t-384-license-plate-end2end` | FastALPR detector model name |
+| `ANPR_FASTALPR_OCR` | `cct-xs-v2-global-model` | FastALPR OCR model name |
 
-## Licensing and attribution
+## Privacy and security
 
-The requested upstream repository identifies its code as **AGPL-3.0**; this application remains under AGPL-3.0. See [LICENSE](LICENSE), [in-app notices](/licenses), and [the license text](LICENSE-AGPL-3.0.txt). The YOLOv8 code/library is also AGPL-3.0. EasyOCR upstream is Apache-2.0. The source project's custom model is distributed separately; its exact license/redistribution terms were not established by the public repository README, so obtain and review those terms from the author before using or sharing the weights. Review the upstream Roboflow dataset terms as well.
+- Default inference backend is local mock; FastALPR is local after dependencies/models are installed. The app makes no cloud inference requests in these modes.
+- In local mode, still frames are sent from the browser only to the local backend when an operator captures, starts live scan, or uploads a photo. Images are not persisted by default. With `ANPR_SAVE_IMAGES=true`, logged frames are retained locally without automatic expiry—owners must provide a retention/deletion procedure and protect the computer/storage. In a cloud deployment, those frames instead leave the gate device and are processed by the selected cloud backend; get privacy approval before enabling that flow.
+- SQLite database, image captures, and `.env` are excluded from Git. Do not commit personal data, plate images, credentials, API keys, or database files.
+- This prototype does not implement authentication, encryption at rest, access auditing, automatic retention/deletion, or production deployment hardening. Use only on a trusted local machine/network. Do not bind it to a public interface.
+- Third-party hosted inference (including Roboflow) is not implemented. A self-hosted Cloud Run backend would still receive capture frames over HTTPS. Any hosted frame processing requires owner consent and privacy review before activation.
 
-Attribution and sources:
+## Tests and checks
 
-- [ComputerVisionEng ANPR repository](https://github.com/computervisioneng/automatic-number-plate-recognition-python-yolov8) — selected reference; AGPL-3.0.
-- [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) — AGPL-3.0.
-- [EasyOCR](https://github.com/JaidedAI/EasyOCR) — Apache-2.0.
-- [SORT](https://github.com/abewley/sort) — referenced by the upstream project but not included in this app.
-
-For any covered version you distribute, provide its license and Corresponding Source as required. AGPL-3.0 section 13 also addresses modified covered versions operated over a network; a license notice alone is not a substitute for offering the source of the version actually running. Get qualified legal advice for a particular deployment; this is not legal advice.
-
-## Firebase / cloud warning
-
-`firebase.json` and `Dockerfile` remain demo scaffolding. The Docker container intentionally runs mock recognition, has ephemeral SQLite under `/tmp`, and does not bundle custom weights. The app also lacks authentication, authorization, audit logs, rate limiting, durable shared storage and retention controls. Before a public deployment, address those issues, verify model/dataset terms, provide the applicable AGPL Corresponding Source, and review privacy, consent and cloud costs. Captured frames go to the backend for inference; do not expose this prototype publicly as-is.
-
-## API and checks
-
-- `GET /api/health`
-- `GET/POST /api/cameras`, `PATCH /api/cameras/{camera_id}`
-- `POST /api/recognize` multipart fields `camera_id` and `image`
-- `GET /api/events`, `GET /api/events/export.csv`
-- `PATCH /api/events/{event_id}/correct`
-- `GET /licenses`, `GET /LICENSE-AGPL-3.0.txt`
-
-Install the test tools (including Starlette's current `httpx2` test client) and run checks with:
+From the repository root with the virtual environment active:
 
 ```bash
-pip install -e '.[test]'
 pytest -q
 ruff check app tests
 mypy app
 python -m compileall -q app tests
 node --check app/static/app.js
+python -m pip wheel --no-deps . -w /tmp/anpr-wheel-check
 ```
 
-Tests use a fake recognizer and generated images. They do not need model weights or a physical webcam and do not measure OCR accuracy.
+Tests use fake recognition and generated synthetic JPEGs; they do not require a camera, real plate images, internet, or model downloads. They cover normalization, mocked recognition-to-event flow, invalid/empty rejection, direction from camera config, cooldown deduplication, review/correction, API health/search/CSV, and dashboard serving. Automated success does not establish detector accuracy or webcam compatibility.
+
+## Troubleshooting
+
+- **`python-multipart` missing:** activate the intended virtual environment and rerun `pip install -r requirements.txt`.
+- **Port 8000 busy:** run `uvicorn app.main:app --host 127.0.0.1 --port 8001`, then open port 8001.
+- **Camera permission/device error:** use localhost, allow permission in browser and OS privacy settings, reconnect webcam, and close competing camera apps.
+- **FastALPR unavailable:** verify `ANPR_RECOGNITION_BACKEND=fastalpr`, install `fast-alpr[onnx]` in the same venv, inspect `/api/health` and the server terminal. First-time model downloads require internet.
+- **Unexpected sample plate:** backend remains in mock mode; it intentionally returns a fixed demo plate and is not OCR.
+- **Events not logged:** inspect the latest result; invalid reads are rejected, duplicates are suppressed, disabled cameras fail, and failed API/database operations are not reported as logged.
+
+## Model/dependency licensing and evaluation
+
+FastALPR's upstream repository and its `fast-plate-ocr` and `open-image-models` dependencies were inspected on 2026-11-15. Their source repositories declare MIT licenses, including the model repositories/weights examined for the default detector/OCR combination. The `fast-alpr[onnx]` extra supplies ONNX Runtime CPU support; the base package does not include ONNX Runtime. Requirements remain optional because ONNX/model dependencies are larger than the mock prototype. Before distributing a packaged product, re-check the precise model card/weight terms, transitive dependency licenses, and the exact versions downloaded; this note is not a legal opinion.
+
+No representative, consented Indian vehicle plate test set was available in this work. Therefore there is no accuracy metric and no claim that the global models reliably read Indian registration formats. The next evaluation should use a small consented and securely handled set spanning state/series formats, vehicle types, distances, glare, night/low light, blur and camera angles. Keep images outside this repository; record ground truth, per-image exact match, detector misses, OCR errors, and confidence/calibration. Obtain appropriate authorization before collecting identifiable plates.
+
+## API quick reference
+
+- `GET /api/health`
+- `GET/POST /api/cameras`, `PATCH /api/cameras/{camera_id}`
+- `POST /api/recognize` multipart fields `camera_id` and `image`
+- `GET /api/events` filters: `plate`, `camera_id`, `direction`, `status`, `from_iso`, `to_iso`, `limit`
+- `GET /api/events/export.csv`
+- `PATCH /api/events/{event_id}/correct` JSON `{"plate":"TN09AB1234"}`
+- `GET /docs` interactive local API docs
+
+## Windows packaging status
+
+No Windows executable or installer has been assessed or built. First complete real local webcam testing and Indian-plate model evaluation on the owner's intended machine; only then assess packaging and the licenses/size/distribution terms of the exact models and runtime.

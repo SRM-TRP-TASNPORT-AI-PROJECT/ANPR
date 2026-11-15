@@ -11,9 +11,5 @@ httpx2>=2,<3
 ruff>=0.4
 mypy>=1.9
 
-# Optional YOLOv8 + EasyOCR stack (large; install separately):
-# pip install -e '.[yolov8]'
-# The custom plate detector weights must be acquired separately; see README.
-
-# Optional alternative backend:
-# pip install -e '.[fastalpr]'
+# Optional local recognition (install separately when ready):
+# fast-alpr[onnx]>=0.4.0
