@@ -32,3 +32,8 @@ Thumbs.db
 models/*.onnx
 models/*.pt
 reports/
+installer/
+dist/
+build/
+packaging/anpr.ico
+smoke.*

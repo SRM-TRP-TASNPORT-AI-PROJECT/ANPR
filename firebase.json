@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "public": "app/static",
+    "public": "web",
     "ignore": [
       "firebase.json",
       "**/.*",

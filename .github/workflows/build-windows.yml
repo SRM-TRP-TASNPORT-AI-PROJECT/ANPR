@@ -1,0 +1,73 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: ["phase2-engine"]
+  pull_request:
+    paths: ["app/**", "packaging/**", "requirements*.txt", "run_app.py", ".github/workflows/build-windows.yml"]
+
+permissions:
+  contents: write   # only used to attach the installer to a release on tags
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-build.txt
+
+      - name: Run tests
+        run: python -m pytest tests -q
+
+      - name: Fetch bootstrap plate detector (replaced by your own model in Settings)
+        run: python tools/fetch_bootstrap_model.py
+
+      - name: Make icon
+        run: python packaging/make_icon.py
+
+      - name: Build exe (PyInstaller)
+        run: pyinstaller packaging/anpr.spec --noconfirm
+
+      - name: Smoke-test the frozen exe
+        shell: pwsh
+        run: |
+          $env:ANPR_DATA_DIR = Join-Path $env:RUNNER_TEMP "anpr-smoke"
+          $env:ANPR_AUTOSTART = "0"
+          $p = Start-Process -FilePath "dist\SRM-ANPR\SRM-ANPR.exe" -ArgumentList "--smoke-test","--port","8765" -PassThru -Wait -RedirectStandardOutput smoke.txt -RedirectStandardError smoke.err
+          Get-Content smoke.txt, smoke.err -ErrorAction SilentlyContinue
+          if (Test-Path "$env:ANPR_DATA_DIR\logs\app.log") { Get-Content "$env:ANPR_DATA_DIR\logs\app.log" -Tail 40 }
+          if ($p.ExitCode -ne 0) { throw "Smoke test failed with exit code $($p.ExitCode)" }
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.0.0" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" packaging\installer.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Setup_ANPR
+          path: installer/Setup_ANPR.exe
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/Setup_ANPR.exe

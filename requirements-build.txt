@@ -1,0 +1,6 @@
+# Extra packages needed only to build the Windows installer (CI installs these).
+-r requirements.txt
+pyinstaller>=6.6,<7
+Pillow>=10,<12
+pystray>=0.19,<1
+open-image-models>=0.4

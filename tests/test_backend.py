@@ -183,6 +183,7 @@ def test_runtime_end_to_end_logs_one_event_and_notifies(tmp_path):
 
 def test_runtime_reports_missing_model(tmp_path, monkeypatch):
     monkeypatch.setattr("app.paths.active_model_path", lambda: None)
+    monkeypatch.setattr("app.engine.factory.active_model_path", lambda: None)
     db, store = make_db(tmp_path), ConfigStore(tmp_path / "c.json")
     rt = Runtime(db, store, Hub(), make_settings(tmp_path))
     rt.start()

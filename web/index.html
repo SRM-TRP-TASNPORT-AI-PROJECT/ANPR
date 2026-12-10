@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gate log</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%231B4DA1%27/%3E%3Crect x=%277%27 y=%2711%27 width=%2718%27 height=%2710%27 rx=%272%27 fill=%27%23fff%27/%3E%3C/svg%3E">
+<style>
+:root{--bg:#e9eceb;--panel:#fafbfa;--ink:#16222e;--ink2:#4a5a68;--line:#d3d9d8;--blue:#1b4da1;--out:#c2571a;--yellow:#f4b400;--green:#17803d;--red:#b3321f;--plate:#f7f7f2;
+--ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Arial,sans-serif;--display:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow","Segoe UI",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1923;--panel:#162531;--ink:#e7eef3;--ink2:#a5b5c2;--line:#263d4e;--blue:#6e9bea;--out:#d9773a;--green:#4cc27a;--red:#ef7b69}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--ui)}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+header h1{font:600 1.15rem var(--display);margin:0;flex:1}
+main{max-width:1100px;margin:0 auto;padding:20px 24px 60px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.login{max-width:380px;margin:12vh auto;padding:28px;display:grid;gap:14px}
+label{display:grid;gap:4px;font-weight:600;font-size:.85rem}
+input,select,button{font:inherit;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{cursor:pointer;font-weight:600}button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.err{color:var(--red);min-height:1.3em;font-size:.9rem}
+.tiles{display:flex;gap:32px;margin:6px 0 18px;flex-wrap:wrap}.tiles b{display:block;font:700 2.2rem/1 var(--display)}.tiles span{color:var(--ink2);font-size:.85rem}
+.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:.8rem;color:var(--ink2);padding:10px 14px;border-bottom:1px solid var(--line)}
+td{padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}
+.plate{display:inline-flex;border:2px solid #12161a;border-radius:6px;background:var(--plate);color:#12161a;font:700 1.05rem var(--display);letter-spacing:.08em;overflow:hidden;white-space:nowrap}
+.plate i{background:#1b4da1;color:#fff;font:700 .5rem var(--ui);padding:6px 3px;font-style:normal;writing-mode:vertical-rl;transform:rotate(180deg)}
+.plate b{padding:2px 8px}.plate.rv{background:var(--yellow)}
+.dir{font-weight:700;font-size:.78rem;padding:2px 9px;border-radius:99px;color:#fff}.dir.IN{background:var(--blue)}.dir.OUT{background:var(--out)}
+.thumb{width:84px;height:34px;object-fit:contain;background:#fff;border-radius:4px;border:1px solid var(--line)}
+.status{font-size:.78rem;color:var(--ink2)}.live{display:inline-flex;gap:6px;align-items:center;font-size:.85rem;color:var(--ink2)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ink2)}.live.on i{background:var(--green)}
+.empty{padding:40px;text-align:center;color:var(--ink2)}
+@media (max-width:640px){th:nth-child(1),td:nth-child(1),th:nth-child(5),td:nth-child(5){display:none}main{padding:14px}}
+</style></head><body>
+<div id="setup" class="card login" hidden><h1 style="font:600 1.3rem var(--display);margin:0">Almost there</h1>
+<p>Open <code>web/config.js</code> and add your Supabase project URL and <strong>anon</strong> key, then reload. Steps are in <code>docs/SUPABASE_SETUP.md</code>.</p></div>
+
+<form id="login" class="card login" hidden><h1 style="font:600 1.3rem var(--display);margin:0" id="login-title">Gate log</h1>
+<label>Email<input type="email" id="email" autocomplete="username" required></label>
+<label>Password<input type="password" id="pw" autocomplete="current-password" required></label>
+<div class="err" id="login-err" role="alert"></div><button class="primary" type="submit">Sign in</button></form>
+
+<div id="app" hidden>
+<header><h1 id="title">Gate log</h1><span class="live" id="live"><i></i><span>Connecting…</span></span><button id="out" type="button">Sign out</button></header>
+<main>
+<div class="tiles"><div><b id="t-total">–</b><span>vehicles in view</span></div><div><b id="t-in" style="color:var(--blue)">–</b><span>in</span></div><div><b id="t-out" style="color:var(--out)">–</b><span>out</span></div></div>
+<form class="filters" id="f"><label>Plate<input id="f-q" type="search" placeholder="TN09" autocomplete="off"></label>
+<label>Direction<select id="f-dir"><option value="">All</option><option>IN</option><option>OUT</option></select></label>
+<label>From<input id="f-from" type="date"></label><label>To<input id="f-to" type="date"></label>
+<button type="button" id="csv">Download CSV</button></form>
+<div class="card"><table><thead><tr><th>Crop</th><th>Plate</th><th>Direction</th><th>Gate</th><th>Time</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="empty" id="empty" hidden>No vehicles match. Entries appear here after the gate PC syncs.</div></div>
+<p style="text-align:center"><button id="more" type="button" hidden>Show more</button></p>
+</main></div>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.ANPR_CONFIG || {}, $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KEY = "anpr-web-session";
+let session = null, rows = [], more = false, rt = null;
+document.title = C.title || "Gate log"; $("#title").textContent = $("#login-title").textContent = C.title || "Gate log";
+
+if (!/^https:\/\/.+/.test(C.supabaseUrl || "") || !C.anonKey) { $("#setup").hidden = false; }
+else boot();
+
+function hdr(auth = true) { return { apikey: C.anonKey, Authorization: "Bearer " + (auth && session ? session.access_token : C.anonKey), "Content-Type": "application/json" }; }
+async function boot() {
+  try { session = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_) {}
+  if (session && session.expires_at * 1000 < Date.now() + 30000) await refresh();
+  session ? start() : ($("#login").hidden = false);
+}
+async function refresh() {
+  try {
+    const r = await fetch(C.supabaseUrl + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: hdr(false), body: JSON.stringify({ refresh_token: session.refresh_token }) });
+    if (!r.ok) throw 0; save(await r.json());
+  } catch (_) { session = null; localStorage.removeItem(KEY); }
+}
+function save(s) { session = { ...s, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + s.expires_in }; try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (_) {} }
+$("#login").addEventListener("submit", async e => {
+  e.preventDefault(); $("#login-err").textContent = "";
+  const r = await fetch(C.supabaseUrl + "/auth/v1/token?grant_type=password", { method: "POST", headers: hdr(false), body: JSON.stringify({ email: $("#email").value, password: $("#pw").value }) }).catch(() => null);
+  if (!r) return ($("#login-err").textContent = "Can't reach the server. Check your internet.");
+  const j = await r.json(); if (!r.ok) return ($("#login-err").textContent = "Wrong email or password.");
+  save(j); $("#pw").value = ""; $("#login").hidden = true; start();
+});
+$("#out").onclick = () => { localStorage.removeItem(KEY); session = null; rt && rt.close(); location.reload(); };
+
+function query() {
+  const p = new URLSearchParams({ select: "uuid,plate,direction,camera_name,detected_at,status,corrected,crop_name,confidence", status: "eq.confirmed", order: "detected_at.desc" });
+  const q = $("#f-q").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (q) p.set("plate", "ilike.*" + q + "*");
+  if ($("#f-dir").value) p.set("direction", "eq." + $("#f-dir").value);
+  if ($("#f-from").value) p.append("detected_at", "gte." + new Date($("#f-from").value + "T00:00:00").toISOString());
+  if ($("#f-to").value) p.append("detected_at", "lte." + new Date($("#f-to").value + "T23:59:59").toISOString());
+  return p;
+}
+async function load(reset = true) {
+  if (session.expires_at * 1000 < Date.now() + 30000) await refresh(); if (!session) return location.reload();
+  const p = query(); p.set("limit", 50); p.set("offset", reset ? 0 : rows.length);
+  const r = await fetch(C.supabaseUrl + "/rest/v1/events?" + p, { headers: hdr() });
+  if (r.status === 401) { localStorage.removeItem(KEY); return location.reload(); }
+  const got = await r.json(); rows = reset ? got : rows.concat(got); more = got.length === 50; draw();
+}
+const sign = {};
+async function crop(name) {
+  if (!name) return ""; if (sign[name]) return sign[name];
+  const r = await fetch(`${C.supabaseUrl}/storage/v1/object/sign/${C.bucket || "plate-crops"}/${name}`, { method: "POST", headers: hdr(), body: JSON.stringify({ expiresIn: 3600 }) });
+  if (!r.ok) return ""; const j = await r.json(); return (sign[name] = C.supabaseUrl + "/storage/v1" + j.signedURL);
+}
+function plate(p) { const m = /^([A-Z]{2})([0-9]{1,2})([A-Z]{1,3})([0-9]{4})$/.exec(p) || /^([0-9]{2})(BH)([0-9]{4})([A-Z]{1,2})$/.exec(p); return `<span class="plate"><i>IND</i><b>${esc(m ? m.slice(1).join(" ") : p)}</b></span>`; }
+function draw() {
+  const t = d => new Date(d).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  $("#rows").innerHTML = rows.map(e => `<tr><td>${e.crop_name ? `<img class="thumb" data-crop="${esc(e.crop_name)}" alt="">` : ""}</td><td>${plate(e.plate)}</td><td><span class="dir ${e.direction}">${e.direction}</span></td><td>${esc(e.camera_name)}</td><td>${t(e.detected_at)}</td><td class="status">${e.corrected ? "Fixed by staff" : "Confirmed"}</td></tr>`).join("");
+  $("#empty").hidden = rows.length > 0; $("#more").hidden = !more;
+  $("#t-total").textContent = rows.length; $("#t-in").textContent = rows.filter(r => r.direction === "IN").length; $("#t-out").textContent = rows.filter(r => r.direction === "OUT").length;
+  document.querySelectorAll("img[data-crop]").forEach(async im => { const u = await crop(im.dataset.crop); if (u) im.src = u; else im.remove(); });
+}
+function realtime() {
+  try {
+    rt = new WebSocket(C.supabaseUrl.replace("https", "wss") + "/realtime/v1/websocket?apikey=" + C.anonKey + "&vsn=1.0.0");
+    const live = $("#live"), ref = () => String(Math.random());
+    rt.onopen = () => { rt.send(JSON.stringify({ topic: "realtime:public:events", event: "phx_join", ref: ref(), payload: { config: { postgres_changes: [{ event: "*", schema: "public", table: "events" }] }, access_token: session.access_token } })); setInterval(() => rt.readyState === 1 && rt.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: ref() })), 25000); };
+    rt.onmessage = m => { const j = JSON.parse(m.data); if (j.event === "phx_reply" && j.payload.status === "ok") { live.classList.add("on"); live.lastChild.textContent = "Live"; } if (j.event === "postgres_changes") load(true); };
+    rt.onclose = () => { live.classList.remove("on"); live.lastChild.textContent = "Refreshes every minute"; };
+  } catch (_) {}
+}
+function start() {
+  $("#app").hidden = false; load(); realtime(); setInterval(() => load(true), 60000);
+  const d = (() => { let t; return () => { clearTimeout(t); t = setTimeout(() => load(true), 300); }; })();
+  $("#f").addEventListener("input", d); $("#f").addEventListener("submit", e => e.preventDefault());
+  $("#more").onclick = () => load(false);
+  $("#csv").onclick = () => {
+    const q = c => `"${String(c ?? "").replace(/"/g, '""')}"`;
+    const out = "﻿" + ["Plate,Direction,Gate,Time,Confidence"].concat(rows.map(r => [r.plate, r.direction, r.camera_name, r.detected_at, r.confidence].map(q).join(","))).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([out], { type: "text/csv" })); a.download = "gate-log.csv"; a.click();
+  };
+}
+</script></body></html>
