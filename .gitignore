@@ -27,3 +27,8 @@ data/models/*
 Thumbs.db
 .vscode/
 .idea/
+
+# Phase 2
+models/*.onnx
+models/*.pt
+reports/
