@@ -184,6 +184,54 @@ class YOLOv8EasyOCRAdapter:
         }
 
 
+class EngineAdapter:
+    """Single-photo recognition through the Phase 2 engine (used by /api/recognize)."""
+
+    name = "engine"
+
+    def __init__(self, settings: Settings):
+        self._settings = settings
+        self._pipe = None
+        self._error: str | None = None
+
+    def _ensure(self):
+        if self._pipe is None and self._error is None:
+            try:
+                from .engine import factory
+                from .engine.pipeline import ANPRPipeline, EngineConfig
+
+                cfg = EngineConfig(det_conf=self._settings.yolo_confidence)
+                self._pipe = ANPRPipeline(cfg, factory.get_detector(cfg), factory.get_ocr(cfg))
+            except Exception as exc:  # noqa: BLE001 - surfaced through health()
+                self._error = f"{type(exc).__name__}: {exc}"
+        return self._pipe
+
+    def recognize(self, frame: np.ndarray) -> RecognitionResult:
+        pipe = self._ensure()
+        if pipe is None:
+            raise RuntimeError(f"Engine unavailable: {self._error}")
+        reads = []
+        for det, r in pipe.read_once(frame):
+            if not r.raw_text:
+                continue
+            reads.append(PlateRead(
+                text=r.plate if r.valid else r.raw_text, confidence=r.confidence,
+                detection_confidence=det.conf if det else None,
+                box=list(det.box) if det else None,
+            ))
+        return RecognitionResult(reads=reads, backend=self.name)
+
+    def health(self) -> dict:
+        from .paths import active_model_path
+
+        path = active_model_path()
+        return {
+            "backend": self.name, "available": path is not None and self._error is None,
+            "detector": "ONNX Runtime YOLO", "ocr": "RapidOCR (PP-OCR)",
+            "model": str(path) if path else None, "error": self._error or (None if path else "no model installed"),
+        }
+
+
 class FastALPRAdapter:
     """Local FastALPR backend (lazy import; models download on first use)."""
 
@@ -281,6 +329,8 @@ class RoboflowAdapter:
 def build_adapter(settings: Settings) -> RecognitionAdapter:
     """Create the adapter selected by ``ANPR_RECOGNITION_BACKEND``."""
     backend = (settings.recognition_backend or "mock").strip().lower()
+    if backend == "engine":
+        return EngineAdapter(settings)
     if backend in {"yolov8_easyocr", "yolov8", "easyocr"}:
         return YOLOv8EasyOCRAdapter(settings)
     if backend == "fastalpr":

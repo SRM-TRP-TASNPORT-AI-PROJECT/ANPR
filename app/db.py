@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import uuid as _uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -81,13 +82,37 @@ class Database:
             row = self._conn.execute(
                 "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
             ).fetchone()
-            if row is None:
+            current = row["version"] if row else 0
+            if current < 2:
+                self._migrate_v2()
+            if current < SCHEMA_VERSION:
                 self._conn.execute(
                     "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (SCHEMA_VERSION, utcnow_iso()),
                 )
             self._conn.commit()
             self._seed_cameras()
+
+    def _migrate_v2(self) -> None:
+        """v2: engine metadata, cloud-sync state, review workflow."""
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(events)")}
+        adds = [
+            ("uuid", "TEXT"), ("crop_path", "TEXT"), ("frame_path", "TEXT"), ("box", "TEXT"),
+            ("frames_seen", "INTEGER DEFAULT 1"), ("sync_status", "TEXT DEFAULT 'pending'"),
+            ("sync_attempts", "INTEGER DEFAULT 0"), ("sync_error", "TEXT"),
+            ("reviewed_at", "TEXT"), ("rejected", "INTEGER DEFAULT 0"),
+            ("exported_for_training", "INTEGER DEFAULT 0"),
+        ]
+        for name, decl in adds:
+            if name not in have:
+                self._conn.execute(f"ALTER TABLE events ADD COLUMN {name} {decl}")
+        for r in self._conn.execute("SELECT id FROM events WHERE uuid IS NULL").fetchall():
+            self._conn.execute("UPDATE events SET uuid = ? WHERE id = ?", (str(_uuid.uuid4()), r["id"]))
+        self._conn.executescript(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_events_uuid ON events(uuid);"
+            "CREATE INDEX IF NOT EXISTS idx_events_sync ON events(sync_status);"
+            "CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);"
+        )
 
     def _seed_cameras(self) -> None:
         now = utcnow_iso()
@@ -171,22 +196,25 @@ class Database:
                 return None, dict(row)
             return self._insert_event_locked(event), None
 
+    _EVENT_COLS = (
+        "plate", "plate_raw", "direction", "camera_id", "camera_name", "detected_at",
+        "confidence", "detection_confidence", "status", "corrected", "image_path",
+        "created_at", "uuid", "crop_path", "frame_path", "box", "frames_seen",
+        "sync_status", "reviewed_at", "rejected",
+    )
+
     def _insert_event_locked(self, event: dict) -> int:
-        cols = (
-            "plate, plate_raw, direction, camera_id, camera_name, detected_at,"
-            " confidence, detection_confidence, status, corrected, image_path,"
-            " created_at"
-        )
+        row = {
+            "plate_raw": "", "camera_name": "", "confidence": 0, "status": "confirmed",
+            "corrected": 0, "created_at": utcnow_iso(), "uuid": str(_uuid.uuid4()),
+            "frames_seen": 1, "sync_status": "pending", "rejected": 0,
+        }
+        row.update({k: v for k, v in event.items() if k in self._EVENT_COLS and v is not None})
+        row["corrected"] = int(bool(row["corrected"]))
+        cols = list(row)
         cur = self._conn.execute(
-            f"INSERT INTO events ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (
-                event["plate"], event.get("plate_raw", ""), event["direction"],
-                event["camera_id"], event.get("camera_name", ""),
-                event["detected_at"], event.get("confidence", 0),
-                event.get("detection_confidence"), event.get("status", "confirmed"),
-                int(event.get("corrected", False)), event.get("image_path"),
-                event.get("created_at", utcnow_iso()),
-            ),
+            f"INSERT INTO events ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+            [row[c] for c in cols],
         )
         self._conn.commit()
         if cur.lastrowid is None:  # SQLite INSERT should always provide one.
@@ -204,8 +232,9 @@ class Database:
         with self._lock:
             cur = self._conn.execute(
                 "UPDATE events SET plate = ?, plate_raw = ?, status = 'confirmed',"
-                " corrected = 1 WHERE id = ?",
-                (plate, plate_raw, event_id),
+                " corrected = 1, reviewed_at = ?, sync_status = 'pending', sync_attempts = 0"
+                " WHERE id = ?",
+                (plate, plate_raw, utcnow_iso(), event_id),
             )
             self._conn.commit()
         if cur.rowcount == 0:
@@ -233,8 +262,12 @@ class Database:
         from_iso: str | None = None,
         to_iso: str | None = None,
         limit: int = 200,
+        offset: int = 0,
+        include_rejected: bool = False,
     ) -> list[dict]:
         clauses, params = [], []
+        if not include_rejected:
+            clauses.append("COALESCE(rejected, 0) = 0")
         if plate:
             clauses.append("plate LIKE ?")
             params.append(f"%{plate.upper()}%")
@@ -256,10 +289,140 @@ class Database:
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._lock:
             rows = self._conn.execute(
-                f"SELECT * FROM events{where} ORDER BY detected_at DESC LIMIT ?",
-                (*params, limit),
+                f"SELECT * FROM events{where} ORDER BY detected_at DESC, id DESC LIMIT ? OFFSET ?",
+                (*params, limit, offset),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    # -- review workflow (v2) -----------------------------------------
+    def review_queue(self, limit: int = 100) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM events WHERE status = 'needs_review' AND COALESCE(rejected,0) = 0"
+                " ORDER BY detected_at DESC, id DESC LIMIT ?", (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def confirm_event(self, event_id: int) -> dict | None:
+        """Operator agrees with the machine read."""
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE events SET status = 'confirmed', reviewed_at = ?, sync_status = 'pending',"
+                " sync_attempts = 0 WHERE id = ? AND plate != ''",
+                (utcnow_iso(), event_id),
+            )
+            self._conn.commit()
+        return self.get_event(event_id) if cur.rowcount else None
+
+    def reject_event(self, event_id: int) -> dict | None:
+        """Not a plate / unreadable: hide from logs, keep for negative training samples."""
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE events SET rejected = 1, reviewed_at = ?, sync_status = 'skipped' WHERE id = ?",
+                (utcnow_iso(), event_id),
+            )
+            self._conn.commit()
+        return self.get_event(event_id) if cur.rowcount else None
+
+    # -- cloud sync state (v2) ----------------------------------------
+    def pending_sync(self, limit: int = 25, max_attempts: int = 8) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM events WHERE sync_status IN ('pending','failed')"
+                " AND COALESCE(sync_attempts,0) < ? AND plate != ''"
+                " AND status = 'confirmed' ORDER BY id LIMIT ?", (max_attempts, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def sync_counts(self) -> dict:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT sync_status AS s, COUNT(*) AS n FROM events"
+                " WHERE status = 'confirmed' AND plate != '' GROUP BY sync_status"
+            ).fetchall()
+        out = {"pending": 0, "synced": 0, "failed": 0}
+        for r in rows:
+            out[r["s"] or "pending"] = r["n"]
+        return out
+
+    def mark_synced(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        with self._lock:
+            self._conn.executemany(
+                "UPDATE events SET sync_status = 'synced', sync_error = NULL WHERE id = ?",
+                [(i,) for i in ids],
+            )
+            self._conn.commit()
+
+    def mark_sync_failed(self, event_id: int, error: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "UPDATE events SET sync_status = 'failed', sync_error = ?,"
+                " sync_attempts = COALESCE(sync_attempts,0) + 1 WHERE id = ?",
+                (error[:300], event_id),
+            )
+            self._conn.commit()
+
+    def retry_failed_sync(self) -> int:
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE events SET sync_status = 'pending', sync_attempts = 0 WHERE sync_status = 'failed'"
+            )
+            self._conn.commit()
+            return cur.rowcount
+
+    # -- analytics / training export / retention (v2) -----------------
+    def events_since(self, since_iso: str) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, plate, direction, detected_at, status, corrected, confidence, rejected"
+                " FROM events WHERE detected_at >= ? AND COALESCE(rejected,0) = 0",
+                (since_iso,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def training_candidates(self, only_new: bool = False) -> list[dict]:
+        """Human-verified reads (corrected or confirmed in review) plus rejected frames."""
+        where = "(reviewed_at IS NOT NULL)"
+        if only_new:
+            where += " AND COALESCE(exported_for_training,0) = 0"
+        with self._lock:
+            rows = self._conn.execute(f"SELECT * FROM events WHERE {where} ORDER BY id").fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_exported(self, ids: list[int]) -> None:
+        with self._lock:
+            self._conn.executemany(
+                "UPDATE events SET exported_for_training = 1 WHERE id = ?", [(i,) for i in ids]
+            )
+            self._conn.commit()
+
+    def purge_older_than(self, cutoff_iso: str, require_synced: bool = False) -> list[dict]:
+        """Delete old events; returns removed rows so callers can delete media.
+
+        With ``require_synced`` (cloud sync on) unsynced confirmed events are kept.
+        """
+        guard = " AND (sync_status IN ('synced','skipped','hold') OR status = 'needs_review')" if require_synced else ""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, crop_path, frame_path, image_path FROM events WHERE detected_at < ?" + guard,
+                (cutoff_iso,),
+            ).fetchall()
+            ids = [r["id"] for r in rows]
+            self._conn.executemany("DELETE FROM events WHERE id = ?", [(i,) for i in ids])
+            self._conn.commit()
+        return [dict(r) for r in rows]
+
+    def delete_camera(self, camera_id: str) -> bool:
+        with self._lock:
+            used = self._conn.execute("SELECT 1 FROM events WHERE camera_id = ? LIMIT 1", (camera_id,)).fetchone()
+            if used:
+                cur = self._conn.execute("UPDATE cameras SET enabled = 0 WHERE id = ?", (camera_id,))
+            else:
+                cur = self._conn.execute("DELETE FROM cameras WHERE id = ?", (camera_id,))
+            self._conn.commit()
+            return cur.rowcount > 0
 
     def close(self) -> None:
         with self._lock:

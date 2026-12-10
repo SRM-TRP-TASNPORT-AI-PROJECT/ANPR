@@ -105,10 +105,9 @@ def test_dashboard_served(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "SRM TRP ANPR" in r.text
-    assert 'id="btn-live-scan"' in r.text
-    assert 'id="test-image-input"' in r.text
-    assert 'id="btn-read-image"' in r.text
-    assert "every 1.5 seconds" in r.text
+    for page in ("page-live", "page-log", "page-review", "page-insights", "page-settings"):
+        assert f'id="{page}"' in r.text
+    assert 'id="savebar"' in r.text
     assert '/app.css' in r.text
     assert '/app.js' in r.text
 
@@ -128,6 +127,6 @@ def test_dashboard_assets_available_for_firebase_and_local(client):
     css = client.get("/app.css")
     js = client.get("/app.js")
     assert css.status_code == 200
-    assert "glass3d" in css.text
+    assert ".plate" in css.text and 'data-theme="dark"' in css.text
     assert js.status_code == 200
-    assert "initializeTheme" in js.text
+    assert "renderReview" in js.text and "/api/review" in js.text

@@ -6,9 +6,10 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-DATA_DIR.mkdir(exist_ok=True)
+from .paths import data_dir, resource_dir
+
+BASE_DIR = resource_dir()
+DATA_DIR = data_dir()
 
 
 def _get_bool(name: str, default: bool) -> bool:
@@ -36,7 +37,7 @@ class Settings:
 
     db_path: Path = field(default_factory=lambda: DATA_DIR / "anpr.db")
     captures_dir: Path = field(default_factory=lambda: DATA_DIR / "captures")
-    recognition_backend: str = "yolov8_easyocr"
+    recognition_backend: str = "engine"
     yolov8_plate_weights: Path = field(default_factory=lambda: DATA_DIR / "models" / "license_plate_detector.pt")
     yolo_device: str = "cpu"
     yolo_confidence: float = 0.4
@@ -61,7 +62,7 @@ def load_settings() -> Settings:
     return Settings(
         db_path=Path(os.environ.get("ANPR_DB_PATH", str(DATA_DIR / "anpr.db"))),
         captures_dir=Path(os.environ.get("ANPR_CAPTURES_DIR", str(DATA_DIR / "captures"))),
-        recognition_backend=os.environ.get("ANPR_RECOGNITION_BACKEND", "yolov8_easyocr").strip().lower(),
+        recognition_backend=os.environ.get("ANPR_RECOGNITION_BACKEND", "engine").strip().lower(),
         yolov8_plate_weights=Path(os.environ.get("ANPR_YOLOV8_PLATE_WEIGHTS", str(DATA_DIR / "models" / "license_plate_detector.pt"))),
         yolo_device=os.environ.get("ANPR_YOLO_DEVICE", "cpu").strip(),
         yolo_confidence=_get_float("ANPR_YOLO_CONFIDENCE", 0.4),

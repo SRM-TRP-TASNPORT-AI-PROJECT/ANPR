@@ -1,166 +1,60 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<!doctype html>
+<html lang="en" data-theme="light">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#08111f" />
-  <meta name="description" content="SRM TRP gate operations dashboard for camera plate reads and vehicle entry history." />
-  <title>Gate Operations · SRM TRP ANPR</title>
-  <link rel="stylesheet" href="/app.css" />
+  <meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%231B4DA1%27/%3E%3Crect x=%277%27 y=%2711%27 width=%2718%27 height=%2710%27 rx=%272%27 fill=%27%23fff%27/%3E%3C/svg%3E">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SRM TRP ANPR — Gate console</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="/app.css">
+  <script>try{var t=localStorage.getItem("anpr-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="SRM TRP ANPR dashboard home">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none"><path d="M5 10.5 16 5l11 5.5v11L16 27 5 21.5v-11Z" stroke="currentColor" stroke-width="1.7"/><path d="M10 17.5h12M12 13.5h8M12 21.5h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      </span>
-      <span class="brand-copy"><strong>SRM TRP <span>ANPR</span></strong><small>GATE OPERATIONS</small></span>
-    </a>
-    <div class="topbar-right">
-      <div class="status-pill" id="system-status" role="status" aria-live="polite"><span class="status-dot"></span><span>Connecting to local service…</span></div>
-      <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch to light theme" title="Switch theme">
-        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.6 8.6 0 1 0 20.2 15.4Z"/></svg>
-      </button>
-    </div>
-  </header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+</svg>
 
-  <main class="shell">
-    <section class="page-heading" aria-labelledby="page-title">
-      <div>
-        <p class="eyebrow"><span class="eyebrow-line"></span>GATE OPERATIONS <span class="eyebrow-sep">/</span> LIVE MONITOR</p>
-        <h1 id="page-title">Entry &amp; exit overview</h1>
-        <p class="page-intro">Monitor gate cameras and review recent vehicle activity.</p>
-      </div>
-      <div class="date-block"><span class="date-label">LOCAL TIME · INDIA</span><time id="local-clock">—</time></div>
-    </section>
+<div class="app">
+  <nav class="rail" aria-label="Main">
+    <div class="brand" aria-hidden="true"><div class="plate-mini"><i></i><b>TRP</b></div></div>
+    <a href="#live" data-page="live"><svg><use href="#i-live"/></svg>Live</a>
+    <a href="#log" data-page="log"><svg><use href="#i-log"/></svg>Log</a>
+    <a href="#review" data-page="review"><svg><use href="#i-review"/></svg>Review<span class="badge" id="review-badge" hidden>0</span></a>
+    <a href="#insights" data-page="insights"><svg><use href="#i-chart"/></svg>Insights</a>
+    <div class="spacer"></div>
+    <a href="#settings" data-page="settings"><svg><use href="#i-gear"/></svg>Settings</a>
+  </nav>
 
-    <section class="stats-grid" aria-label="Recent event summary">
-      <article class="stat-card glass3d"><div class="stat-icon stat-total" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div><div><span class="stat-label">RECENT READS</span><strong id="stat-total">—</strong><span class="stat-note">Events in current view</span></div><span class="stat-accent" aria-hidden="true"></span></article>
-      <article class="stat-card glass3d"><div class="stat-icon stat-in" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></div><div><span class="stat-label">VEHICLES IN</span><strong id="stat-in">—</strong><span class="stat-note">Entry events in current view</span></div><span class="stat-accent accent-green" aria-hidden="true"></span></article>
-      <article class="stat-card glass3d"><div class="stat-icon stat-out" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14m6-6-6 6-6-6"/></svg></div><div><span class="stat-label">VEHICLES OUT</span><strong id="stat-out">—</strong><span class="stat-note">Exit events in current view</span></div><span class="stat-accent accent-amber" aria-hidden="true"></span></article>
-    </section>
+  <div class="main">
+    <header class="topbar">
+      <h1 id="page-title">Live gate</h1>
+      <span class="pill" id="pill-engine" role="status" aria-live="polite"><i></i><span>Starting…</span></span>
+      <span class="pill" id="pill-sync" title="Cloud sync"><i></i><span>Cloud off</span></span>
+      <time class="muted num" id="clock" aria-label="Local time"></time>
+      <button class="iconbtn" id="theme-toggle" type="button" aria-label="Switch between light and dark theme"><svg><use href="#i-moon"/></svg></button>
+    </header>
+    <div class="banner" id="offline-banner" role="alert" hidden>Lost contact with the ANPR app. Reconnecting…</div>
 
-    <div class="primary-grid">
-      <section class="panel glass3d camera-panel" aria-labelledby="cam-heading">
-        <div class="panel-heading">
-          <div><p class="eyebrow panel-kicker">CAMERA MONITOR</p><h2 id="cam-heading">Live capture</h2></div>
-          <span id="camera-state" class="connection-label"><i></i> CAMERA OFFLINE</span>
-        </div>
-        <div class="video-wrap" id="video-wrap">
-          <video id="preview" autoplay playsinline muted aria-label="Selected webcam live preview"></video>
-          <div class="video-overlay" id="video-overlay">
-            <span class="camera-placeholder-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 10h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V13a3 3 0 0 1 3-3Zm17 5 8-5v16l-8-5"/></svg></span>
-            <strong>Preview is paused</strong><span>Connect a webcam to start a live preview</span>
-          </div>
-          <span class="video-corner corner-tl" aria-hidden="true"></span><span class="video-corner corner-tr" aria-hidden="true"></span><span class="video-corner corner-bl" aria-hidden="true"></span><span class="video-corner corner-br" aria-hidden="true"></span>
-          <span class="capture-indicator" id="capture-indicator" aria-hidden="true"><i></i> LIVE</span>
-        </div>
-        <div class="camera-controls">
-          <label class="field camera-device-field"><span>WEBCAM DEVICE</span><select id="camera-select" aria-label="Select webcam device"><option value="">Loading cameras…</option></select></label>
-          <label class="field gate-select-field"><span>GATE CONFIGURATION</span><select id="gate-select" aria-label="Select gate camera configuration"></select></label>
-        </div>
-        <div class="action-row">
-          <div class="camera-actions">
-            <button id="btn-start" class="button button-secondary" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 9 6-9 6V4Z" fill="currentColor"/></svg>Start preview</button>
-            <button id="btn-stop" class="button button-quiet" type="button" disabled>Stop</button>
-            <button id="btn-live-scan" class="button button-secondary" type="button" disabled>Start live scan</button>
-          </div>
-          <button id="btn-capture" class="button button-primary" type="button" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h2l1-1.5h5L13.5 5h2A1.5 1.5 0 0 1 17 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5v-8ZM10 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" fill="currentColor"/></svg>Capture &amp; read plate</button>
-        </div>
-        <div class="image-test-controls" aria-label="Test recognition with a saved photo">
-          <label class="button button-secondary" for="test-image-input">Choose plate photo</label>
-          <input id="test-image-input" type="file" accept="image/*" hidden />
-          <span id="test-image-name" class="image-test-name" role="status" aria-live="polite">No photo selected</span>
-          <button id="btn-read-image" class="button button-primary" type="button" disabled>Read photo</button>
-        </div>
-        <div id="test-image-preview" class="image-test-preview" hidden>
-          <img id="test-image-thumb" alt="Selected plate photo preview" />
-          <div><strong id="test-image-filename"></strong><span>Selected on this device · upload only when you press Read photo</span></div>
-          <button id="btn-clear-image" class="button button-quiet" type="button">Clear</button>
-        </div>
-        <p class="camera-help"><span class="help-icon" aria-hidden="true">i</span> You can capture from the webcam or select a saved photo on this device. Live scan submits frames every 1.5 seconds; images are not retained by default.</p>
-        <p class="error-banner" id="camera-error" role="alert" hidden></p>
-      </section>
+    <main>
+      <section class="page" id="page-live" hidden></section>
+      <section class="page" id="page-log" hidden></section>
+      <section class="page" id="page-review" hidden></section>
+      <section class="page" id="page-insights" hidden></section>
+      <section class="page" id="page-settings" hidden></section>
+    </main>
+  </div>
+</div>
 
-      <section class="panel glass3d latest-panel" aria-labelledby="latest-heading">
-        <div class="panel-heading">
-          <div><p class="eyebrow panel-kicker">MOST RECENT RESULT</p><h2 id="latest-heading">Recognition result</h2></div>
-          <span class="result-live-mark" aria-hidden="true"><i></i> LAST CAPTURE</span>
-        </div>
-        <div id="latest-empty" class="result-empty"><div class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 9h20v14H6zM10 13h12M10 17h8"/></svg></div><strong>Waiting for a capture</strong><span>Your latest plate result will appear here.</span></div>
-        <div id="latest-card" class="result-content" hidden>
-          <div class="plate-display"><span class="field-caption">PLATE NUMBER</span><strong id="latest-plate">—</strong><span class="plate-country">INDIA</span></div>
-          <div class="result-status-row"><span class="field-caption">EVENT STATUS</span><strong id="latest-state" class="event-state">—</strong></div>
-          <div class="result-details">
-            <div class="detail-item"><span class="field-caption">DIRECTION</span><span><b class="badge" id="latest-dir">—</b></span></div>
-            <div class="detail-item"><span class="field-caption">CONFIDENCE</span><strong id="latest-conf">—</strong></div>
-            <div class="detail-item"><span class="field-caption">CAMERA</span><strong id="latest-cam">—</strong></div>
-            <div class="detail-item"><span class="field-caption">LOCAL TIME</span><strong id="latest-time">—</strong></div>
-          </div>
-        </div>
-        <div class="meaning-note"><span class="meaning-icon" aria-hidden="true">✓</span><p><strong>Detection ≠ event.</strong> An event is confirmed only after valid plate text is saved successfully.</p></div>
-      </section>
-    </div>
-
-    <section class="panel glass3d section-panel" aria-labelledby="cfg-heading">
-      <div class="panel-heading section-heading">
-        <div><p class="eyebrow panel-kicker">SETUP</p><h2 id="cfg-heading">Gate cameras</h2><p class="section-description">Direction is assigned per gate camera and never inferred from the plate.</p></div>
-        <span class="section-count" id="camera-count">— configured</span>
-      </div>
-      <div class="table-scroll"><table class="data-table" id="camera-table">
-        <thead><tr><th scope="col">CAMERA</th><th scope="col">DIRECTION</th><th scope="col">SOURCE</th><th scope="col">STATUS</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-        <tbody></tbody>
-      </table></div>
-      <details class="add-camera-details">
-        <summary><span class="plus-mark" aria-hidden="true">+</span> Add another gate camera</summary>
-        <form id="camera-form" class="form-grid">
-          <label class="field"><span>CAMERA ID</span><input name="id" required pattern="[A-Za-z0-9_-]+" placeholder="CAM-03" /></label>
-          <label class="field"><span>DISPLAY NAME</span><input name="name" required placeholder="Staff Gate" /></label>
-          <label class="field"><span>DIRECTION</span><select name="direction"><option value="IN">IN · Entry</option><option value="OUT">OUT · Exit</option></select></label>
-          <label class="field"><span>SOURCE LABEL</span><input name="source" value="default" /></label>
-          <button class="button button-secondary" type="submit">Add camera</button>
-        </form>
-      </details>
-    </section>
-
-    <section class="panel glass3d section-panel history-panel" aria-labelledby="events-heading">
-      <div class="panel-heading section-heading">
-        <div><p class="eyebrow panel-kicker">ACTIVITY LOG</p><h2 id="events-heading">Vehicle history</h2><p class="section-description">Search and review saved IN and OUT events.</p></div>
-        <a id="csv-link" class="button button-quiet export-link" href="/api/events/export.csv" download><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 14v3h12v-3"/></svg>Export CSV</a>
-      </div>
-      <form id="filter-form" class="filter-grid">
-        <label class="field"><span>PLATE CONTAINS</span><input name="plate" placeholder="e.g. TN09" /></label>
-        <label class="field"><span>CAMERA ID</span><input name="camera_id" placeholder="Any camera" /></label>
-        <label class="field"><span>DIRECTION</span><select name="direction"><option value="">All directions</option><option value="IN">IN · Entry</option><option value="OUT">OUT · Exit</option></select></label>
-        <label class="field"><span>REVIEW STATUS</span><select name="status"><option value="">All statuses</option><option value="confirmed">Confirmed</option><option value="needs_review">Needs review</option></select></label>
-        <label class="field"><span>FROM · LOCAL</span><input name="from_time" type="datetime-local" /></label>
-        <label class="field"><span>TO · LOCAL</span><input name="to_time" type="datetime-local" /></label>
-        <button class="button button-secondary search-button" type="submit"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>Apply filters</button>
-      </form>
-      <div id="events-message" class="table-message" role="status" aria-live="polite" hidden></div>
-      <div id="events-empty" class="result-empty history-empty"><div class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 6h16v21H8zM12 12h8m-8 5h8m-8 5h5"/></svg></div><strong>No events in this view</strong><span>Captured and saved entries will appear here.</span></div>
-      <div class="table-scroll"><table class="data-table event-table" id="events-table" hidden>
-        <thead><tr><th scope="col">PLATE</th><th scope="col">DIRECTION</th><th scope="col">CAMERA</th><th scope="col">LOCAL TIME</th><th scope="col">OCR CONFIDENCE</th><th scope="col">STATUS</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-        <tbody></tbody>
-      </table></div>
-      <div class="table-footer"><span id="events-count">Showing recent events</span><button id="refresh-events" class="text-button" type="button">Refresh list</button></div>
-    </section>
-
-    <footer class="footer"><span>SRM TRP · ANPR GATE OPERATIONS</span><span>Local times displayed in Asia/Kolkata · Images are not retained by default · <a href="/licenses">Licenses &amp; source</a></span></footer>
-  </main>
-
-  <dialog id="correct-dialog" class="modal glass3d" aria-labelledby="correct-title">
-    <form method="dialog" id="correct-form">
-      <div class="modal-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 16-.8 4.8L8 20l10.8-10.8-4-4L4 16ZM13.5 6.5l4 4M4 21h16"/></svg></div>
-      <p class="eyebrow panel-kicker">MANUAL REVIEW · EVENT <span id="correct-id"></span></p>
-      <h2 id="correct-title">Correct plate number</h2>
-      <p class="modal-copy">Review the captured read and enter the plate as it appears on the vehicle. Saving confirms this event.</p>
-      <label class="field"><span>CORRECT PLATE TEXT</span><input id="correct-plate" required maxlength="20" autocomplete="off" autocapitalize="characters" /></label>
-      <p class="error-banner" id="correct-error" role="alert" hidden></p>
-      <div class="modal-actions"><button class="button button-secondary" type="button" id="correct-cancel">Cancel</button><button class="button button-primary" type="submit">Save correction</button></div>
-    </form>
-  </dialog>
-  <script src="/app.js" defer></script>
+<dialog id="detail" aria-labelledby="detail-title"></dialog>
+<div class="savebar" id="savebar"><span>You have unsaved changes.</span><button class="btn quiet" id="save-discard" type="button" style="color:inherit">Discard</button><button class="btn primary" id="save-apply" type="button">Save and apply</button></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="tip" id="tip" role="presentation"></div>
+<script src="/app.js" defer></script>
 </body>
 </html>

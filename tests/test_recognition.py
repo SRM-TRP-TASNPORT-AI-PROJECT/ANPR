@@ -10,7 +10,7 @@ from app.recognition import YOLOv8EasyOCRAdapter, build_adapter
 
 
 def test_selected_yolov8_easyocr_backend_requires_external_weights(tmp_path):
-    settings = Settings(yolov8_plate_weights=tmp_path / "not-provided.pt")
+    settings = Settings(recognition_backend="yolov8_easyocr", yolov8_plate_weights=tmp_path / "not-provided.pt")
     adapter = build_adapter(settings)
     assert isinstance(adapter, YOLOv8EasyOCRAdapter)
     health = adapter.health()
