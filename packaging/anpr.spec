@@ -13,6 +13,7 @@ model = os.path.join(ROOT, "models", "plate_detector.onnx")
 if os.path.isfile(model):
     datas.append((model, "models"))                      # bundled bootstrap detector
 datas += collect_data_files("rapidocr_onnxruntime")        # PP-OCR .onnx models + config.yaml
+datas += collect_data_files("tzdata")                      # Asia/Kolkata on Windows
 binaries = collect_dynamic_libs("onnxruntime")
 hidden = (
     collect_submodules("uvicorn")
